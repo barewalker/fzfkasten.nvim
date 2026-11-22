@@ -398,6 +398,11 @@ M.defaults = {
    -- Hang each task's note and line off the right edge as virtual text: there
    -- when you want it, never in the way of the task, never yanked with it.
    source = true,
+   -- Keep a task's steps folded under it until asked for (`keys.fold`). The
+   -- `[0/7]` on the parent says they are there; drawn, they are seven rows
+   -- between you and the next thing that is due. false starts with every
+   -- step showing.
+   fold = true,
    -- A split under the list showing the task's note around its line, following
    -- the cursor. It is an ordinary window, so stepping into it (`p`) gives you
    -- every Vim key -- which is why there is no scroll vocabulary to learn here
@@ -431,6 +436,8 @@ M.defaults = {
     filter_due = "D", -- cycle overdue -> due by today -> this week -> no due -> all
     closed = "z",    -- cycle open -> also done/cancelled -> only those
     group = "=",     -- cycle grouping by note -> tag -> due -> none
+    fold = "<Tab>",  -- show or hide the steps of the task under the cursor
+    fold_all = "<S-Tab>", -- ...or of every task at once
     refresh = "r",   -- re-scan the notes
     close = "q",
     -- The preview. All three of Vim's scroll pairs are pointed at the split

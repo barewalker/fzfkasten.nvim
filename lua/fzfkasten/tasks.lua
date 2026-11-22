@@ -1275,22 +1275,54 @@ end
 ---   decides per group whether the parent is on a row above
 --- @return string
 function M.entry_text(task, orphaned)
+    local p = M.entry_parts(task, orphaned)
+    local lead = p.nested and (string.rep("  ", p.depth) .. "↳ ") or ""
+    local prefix = p.priority and string.format("(%s) ", p.priority) or ""
+    local progress = p.progress and ("  " .. p.progress) or ""
+    local due = p.due and string.format("  [due %s]", p.due) or ""
+    local context = p.context and ("  ← " .. p.context) or ""
+    return lead .. p.mark .. prefix .. p.text .. progress .. due .. context
+end
+
+--- The pieces `entry_text` joins, for a caller that lays them out itself --
+--- the task list buffer puts the priority and the due date in columns of
+--- their own. One function decides what a task says, so the picker and the
+--- list cannot drift apart on it; only where each piece goes differs.
+--- @param task table one entry from `M.collect`
+--- @param orphaned boolean|nil as for `entry_text`
+--- @return table `{ nested, depth, mark, priority, text, progress, due,
+---   context }`: `nested` when the row sits under its parent's, `mark` the
+---   `✓ `/`✗ ` of a closed task or "", `progress` like `[1/3]` or nil, and
+---   `context` the parent's text, cut to width, when the parent has no row
+function M.entry_parts(task, orphaned)
     if orphaned == nil then
         orphaned = task.orphaned
     end
     local depth = task.depth or 0
     local nested = depth > 0 and task.parent ~= nil and not orphaned
-    local lead = nested and (string.rep("  ", depth) .. "↳ ") or ""
-    local mark = task.done and "✓ " or task.cancelled and "✗ " or ""
-    lead = lead .. mark
-    local prefix = task.priority and string.format("(%s) ", task.priority) or ""
     local children = task.children or 0
-    local progress = children > 0
-        and string.format("  [%d/%d]", task.children_closed or 0, children) or ""
-    local due = task.due and string.format("  [due %s]", task.due) or ""
-    local context = (not nested) and task.context
-        and ("  ← " .. truncate(display_text(task.context), CONTEXT_WIDTH)) or ""
-    return lead .. prefix .. display_text(task.text) .. progress .. due .. context
+    return {
+        nested = nested,
+        depth = nested and depth or 0,
+        mark = task.done and "✓ " or task.cancelled and "✗ " or "",
+        priority = task.priority,
+        text = display_text(task.text),
+        progress = children > 0
+            and string.format("[%d/%d]", task.children_closed or 0, children) or nil,
+        due = task.due,
+        context = (not nested) and task.context
+            and truncate(display_text(task.context), CONTEXT_WIDTH) or nil,
+    }
+end
+
+--- Where a due date falls from today: "overdue", "today", "week" (within
+--- seven days), "later" or "none". The buckets the due filter and the due
+--- grouping use, public so the list can colour a date by the same rule.
+--- @param due string|nil `YYYY-MM-DD`, optionally with a time
+--- @return string
+function M.due_bucket(due)
+    local today, week_end = due_horizon()
+    return due_bucket(due, today, week_end)
 end
 
 -- "rel:lineno: (A) text  [due ...]" -- the same shape show_backlinks uses, so
