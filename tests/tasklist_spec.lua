@@ -106,15 +106,118 @@ describe("tasklist: drawing", function()
     end)
 
     it("draws subtasks under their parent, with its progress", function()
-        setup()
+        setup({ tasks = { list = { fold = false } } })
         note("n.md", {
             "- [ ] parent #todo",
             "  - [x] step one",
             "  - [ ] step two",
         })
         tasklist.open()
-        assert.are.equal("parent  [1/2]", lines()[3])
+        assert.are.equal("▾ parent  [1/2]", lines()[3])
         assert.are.equal("  ↳ step two", lines()[4])
+    end)
+
+    -- The columns are what make the list scannable: the text starts at the
+    -- same place whether or not a row has a priority or a date.
+    it("puts priority and due in columns, so the text lines up", function()
+        setup()
+        note("n.md", {
+            "- [ ] (A) dated #todo due:2099-09-16",
+            "- [ ] (B) undated #todo",
+            "- [ ] bare #todo",
+        })
+        tasklist.open()
+        assert.are.equal("A  2099-09-16    dated", lines()[3])
+        assert.are.equal("B                undated", lines()[4])
+        assert.are.equal("                 bare", lines()[5])
+    end)
+
+    it("draws no column that no row would use", function()
+        setup()
+        note("n.md", { "- [ ] alpha #todo", "- [ ] beta #todo" })
+        tasklist.open()
+        assert.are.equal("  alpha", lines()[3])
+    end)
+
+    it("names today and tomorrow, and drops this year from the rest", function()
+        setup()
+        local utils = require("fzfkasten.utils")
+        local function day(offset) return os.date("%Y-%m-%d", utils.days_from(nil, offset)) end
+        note("n.md", {
+            "- [ ] one #todo due:" .. day(0),
+            "- [ ] two #todo due:" .. day(1),
+            "- [ ] three #todo due:" .. day(3),
+        })
+        tasklist.open()
+        assert.is_truthy(lines()[3]:find("^today "))
+        assert.is_truthy(lines()[4]:find("^tomorrow "))
+        local at = utils.days_from(nil, 3)
+        -- Three days on can be next year, where the full date is kept.
+        local expected = os.date("%Y", at) == os.date("%Y")
+            and os.date("%m/%d %a", at) or os.date("%Y-%m-%d", at)
+        assert.are.equal(1, (lines()[5]:find(expected, 1, true)))
+    end)
+end)
+
+describe("tasklist: folding", function()
+    after_each(cleanup)
+
+    before_each(function()
+        setup()
+        note("n.md", {
+            "- [ ] parent #todo",
+            "  - [ ] step one",
+            "  - [ ] step two",
+            "- [ ] other #todo",
+        })
+        tasklist.open()
+    end)
+
+    it("keeps steps folded under their parent to begin with", function()
+        assert.are.equal("▸ parent  [0/2]", lines()[3])
+        assert.are.equal("  other", lines()[4])
+        assert.are.equal("Tasks — 4   ·   priority", lines()[1])
+    end)
+
+    it("<Tab> shows a task's steps and hides them again", function()
+        goto_row("parent")
+        press("<Tab>")
+        assert.are.equal("▾ parent  [0/2]", lines()[3])
+        assert.are.equal("  ↳ step one", lines()[4])
+        assert.are.equal(3, vim.api.nvim_win_get_cursor(0)[1])
+        press("<Tab>")
+        assert.are.equal("  other", lines()[4])
+    end)
+
+    it("<Tab> on a step folds its parent and lands on it", function()
+        goto_row("parent")
+        press("<Tab>")
+        goto_row("step two")
+        press("<Tab>")
+        assert.are.equal("▸ parent  [0/2]", lines()[3])
+        assert.are.equal(3, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("<S-Tab> shows every task's steps, then none", function()
+        press("<S-Tab>")
+        assert.are.equal(4, vim.tbl_count(tasklist._test.rows()))
+        press("<S-Tab>")
+        assert.are.equal(2, vim.tbl_count(tasklist._test.rows()))
+    end)
+
+    it("stays as it was through an action's redraw", function()
+        goto_row("parent")
+        press("<Tab>")
+        goto_row("step one")
+        press("x")
+        assert.are.equal("▾ parent  [1/2]", lines()[3])
+        assert.are.equal("  ↳ step two", lines()[4])
+    end)
+
+    it("draws no fold mark on a task whose steps are all settled", function()
+        note("n.md", { "- [ ] parent #todo", "  - [x] step one" })
+        press("r")
+        assert.are.equal("  parent  [1/1]", lines()[3])
     end)
 
     it("says so rather than drawing an empty list", function()
@@ -354,7 +457,7 @@ describe("tasklist: filtering and grouping", function()
         assert.is_truthy(lines()[1]:find("closed too", 1, true))
         assert.are.equal(4, vim.tbl_count(tasklist._test.rows()))
         press("z")
-        assert.are.equal("✓ finished", lines()[3])
+        assert.are.equal("  ✓ finished", lines()[3])
         press("z")
         assert.are.equal(3, vim.tbl_count(tasklist._test.rows()))
     end)
@@ -393,7 +496,7 @@ describe("tasklist: filtering and grouping", function()
             if d.hl_group then groups[d.hl_group] = true end
         end
         assert.is_true(groups.FzfkastenOverdue)
-        assert.is_true(groups.FzfkastenDue)
+        assert.is_true(groups.FzfkastenDueLater)
     end)
 end)
 
@@ -425,8 +528,8 @@ describe("tasklist: colouring", function()
         -- so the tags to colour are the others.
         assert.is_falsy(lines()[3]:find("#todo", 1, true))
         assert.are.equal("FzfkastenTag", groups["#budget"])
-        assert.are.equal("FzfkastenPriority", groups["(A)"])
-        assert.are.equal("FzfkastenDue", groups["[due 2099-09-16]"])
+        assert.are.equal("FzfkastenPriorityA", groups["A"])
+        assert.are.equal("FzfkastenDueLater", groups["2099-09-16"])
     end)
 
     it("colours several tags on one task, and none inside the context", function()
@@ -827,8 +930,8 @@ describe("tasklist: due dates from a row", function()
 
     it("redraws the list, so the row shows the new due", function()
         goto_row("alpha")
-        task_due("2026-08-10")
-        assert.is_truthy(lines()[goto_row("alpha")]:find("2026-08-10", 1, true))
+        task_due("2099-08-10")
+        assert.is_truthy(lines()[goto_row("alpha")]:find("2099-08-10", 1, true))
     end)
 
     it("u puts it back, like the other actions", function()

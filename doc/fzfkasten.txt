@@ -159,7 +159,10 @@ COMMANDS
   keys -- j/k/gg/G// are Vim's, and the actions are unmodified letters:
   <enter> open, x done, X cancel, m mark (tag), c capture, s schedule (asks
   for a due date), u undo, o/O order/reverse, T tag filter, D due filter,
-  z show closed, = group, i inbox, r rescan, q close. The filters and grouping are the picker's, shown in the heading;
+  z show closed, = group, <tab>/<s-tab> fold, i inbox, r rescan, q close.
+  Priority and due lead each row as columns, so the text lines up; the due
+  column reads from today (today, tomorrow, then month/day and weekday). A
+  task's steps are folded under it (list.fold) until <tab> shows them. The filters and grouping are the picker's, shown in the heading;
   a group is a heading over its rows. Nothing is mapped that Vim needs. The buffer is
   never written; actions rewrite the notes and it redraws from disk.
   A split below previews the task's note around its line, following the
@@ -175,12 +178,13 @@ COMMANDS
   A listed buffer, so a bufferline shows it as a tab and you switch back to
   it like any open file; switching back re-scans and restores the preview.
   Configure with tasks.list (open = full/split/vsplit/tab, listed, source,
-  preview = { enabled, height }, keys).
+  fold, preview = { enabled, height }, keys).
   Rows are coloured through highlight groups of their own -- FzfkastenTag
-  (every tag, by patterns.tag), FzfkastenPriority, FzfkastenDue,
-  FzfkastenOverdue, FzfkastenMeta, FzfkastenClosed, FzfkastenGroup -- linked
-  to Special / Statement / Constant / Error / Comment / Comment / Title by
-  default and restyled with |nvim_set_hl()|.
+  (every tag, by patterns.tag), FzfkastenPriority and FzfkastenPriorityA/B/C
+  (a colour per letter), FzfkastenOverdue, FzfkastenDueToday, FzfkastenDue
+  (within a week), FzfkastenDueLater, FzfkastenMeta, FzfkastenClosed,
+  FzfkastenGroup -- linked to standard groups by default and restyled with
+  |nvim_set_hl()|.
 - FzfKastenTaskListInbox: The same buffer, showing the inbox.
 - FzfKastenTaskToggle: Toggle the checkbox on the current line.
 - FzfKastenFollowLink / FzfKastenGotoLink: Follow the [[wikilink]] under the

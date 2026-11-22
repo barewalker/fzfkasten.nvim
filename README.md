@@ -912,11 +912,16 @@ So `:FzfKastenTaskList` draws the same tasks into an ordinary scratch buffer, wh
 ```
 Tasks — 14   ·   priority
 
-(A) draft the monthly report  [due 2026-07-27]             tasks/active.md:32
-(A) ship the v2 release  [0/1]  [due 2026-07-31]           tasks/active.md:26
-  ↳ (A) tag and publish it                                 tasks/active.md:27
-(B) renew the domain  [due 2026-07-24]                     tasks/active.md:25
+A  today        draft the monthly report                   tasks/active.md:32
+A  07/31 Fri  ▾ ship the v2 release  [0/1]                 tasks/active.md:26
+A                 ↳ tag and publish it                     tasks/active.md:27
+B  07/24 Fri    renew the domain                           tasks/active.md:25
+C             ▸ tidy the release notes  [1/4]              tasks/active.md:40
 ```
+
+**Priority and due date are columns**, each as wide as the widest thing in it, so the task text starts at the same place on every row. A column no row would use is not drawn. The due column reads from today: `today` and `tomorrow` by name, then month, day and weekday, and the full date once it is another year. The text is left as written, tags and all.
+
+**A task's steps are folded under it** (`▸`) until you ask for them: the `[1/4]` already says they are there, and drawn they are four rows between you and the next thing due. `<tab>` on the task shows them (`▾`) and hides them again; on a step it folds the parent and lands on it. `<s-tab>` does every task at once. Set `list.fold = false` to start with everything showing.
 
 | Key | Action |
 |---|---|
@@ -932,6 +937,7 @@ Tasks — 14   ·   priority
 | `D` | Cycle the due filter |
 | `z` | Show the done and cancelled too, then only them |
 | `=` | Cycle the grouping |
+| `<tab>` / `<s-tab>` | Show or hide this task's steps / every task's |
 | `i` | Switch between the task list and the inbox |
 | `r` | Re-scan the notes |
 | `q` | Close |
@@ -1008,13 +1014,17 @@ tasks = {
 The list is drawn, not parsed -- it has no syntax file and no parser -- so
 what a note's highlighting would colour, the list colours by hand, through
 highlight groups of its own: `FzfkastenTag` (`#budget`, every tag on a row, by
-the same `patterns.tag` the scanner reads them with), `FzfkastenPriority`
-(`(A)`), `FzfkastenDue` (`[due 2026-09-16]`), `FzfkastenOverdue` (the same,
-once that day has passed), `FzfkastenMeta` (the `↳`, the `[1/3]` subtask
-count, the `←` context and the note name at the right edge),
-`FzfkastenClosed` (a done or cancelled row, whole) and `FzfkastenGroup` (a
-group's heading). They link to `Special`, `Statement`, `Constant`, `Error`,
-`Comment`, `Comment` and `Title` by default; a colorscheme, or `vim.api.nvim_set_hl(0, "FzfkastenTag", { ... })`
+the same `patterns.tag` the scanner reads them with), `FzfkastenPriorityA` /
+`B` / `C` (the priority column, a colour per letter so a list in priority
+order reads as bands; any other letter is `FzfkastenPriority`), the due column
+by how near the day is -- `FzfkastenOverdue`, `FzfkastenDueToday`,
+`FzfkastenDue` (within a week) and `FzfkastenDueLater` -- `FzfkastenMeta` (the
+`▸`/`▾`/`↳`, the `[1/3]` subtask count, the `←` context and the note name at
+the right edge), `FzfkastenClosed` (a done or cancelled row, whole) and
+`FzfkastenGroup` (a group's heading). They link to `Special`,
+`DiagnosticError` / `DiagnosticWarn` / `DiagnosticInfo` (`Statement`),
+`Error`, `WarningMsg`, `Constant`, `Comment`, `Comment`, `Comment` and `Title`
+by default; a colorscheme, or `vim.api.nvim_set_hl(0, "FzfkastenTag", { ... })`
 in your config, restyles them.
 
 ### Ordering the list

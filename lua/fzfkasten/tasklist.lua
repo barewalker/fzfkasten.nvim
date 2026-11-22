@@ -18,6 +18,7 @@
 local tasks = require('fzfkasten.tasks')
 local config = require('fzfkasten.config')
 local buffer = require('fzfkasten.buffer')
+local utils = require('fzfkasten.utils')
 
 local M = {}
 
@@ -32,10 +33,20 @@ local ns = vim.api.nvim_create_namespace("fzfkasten-tasklist")
 -- user set first.
 local GROUPS = {
     FzfkastenTag = "Special",        -- #todo, #budget: the tags on a task
-    FzfkastenPriority = "Statement", -- (A)
-    FzfkastenDue = "Constant",       -- [due 2026-09-16]
-    FzfkastenMeta = "Comment",       -- ↳, [1/3], ← context, and the source
-    FzfkastenOverdue = "Error",      -- [due 2026-09-16] once that day has passed
+    -- The priority column. A, B and C get a colour each, so a list ordered by
+    -- priority reads as three bands down its left edge before a letter is
+    -- read; any other letter falls back to the plain group.
+    FzfkastenPriority = "Statement",
+    FzfkastenPriorityA = "DiagnosticError",
+    FzfkastenPriorityB = "DiagnosticWarn",
+    FzfkastenPriorityC = "DiagnosticInfo",
+    -- The due column, by how near the day is: gone, today, within the week,
+    -- further off. Nearer is louder, so what is running out is what you see.
+    FzfkastenOverdue = "Error",
+    FzfkastenDueToday = "WarningMsg",
+    FzfkastenDue = "Constant",
+    FzfkastenDueLater = "Comment",
+    FzfkastenMeta = "Comment",       -- ▸, ↳, [1/3], ← context, and the source
     FzfkastenClosed = "Comment",     -- a done or cancelled row, when shown at all
     FzfkastenGroup = "Title",        -- a group's heading, when the list is divided
 }
@@ -139,60 +150,161 @@ local function set_lines(lines)
     vim.bo[buf].modified = false
 end
 
--- Colour the parts of a row that are structure rather than text, and hang the
--- task's note and line off the right edge as virtual text -- there, but never
--- in the way of reading the task, and never something a yank picks up.
-local function decorate(lineno, line, task)
+-- What the due column says for a date. The day you are reading the list on
+-- is the reference, so the two nearest days are named rather than left for
+-- you to work out, and the year is dropped while it is this one. The weekday
+-- is there because "the 24th" is a number and "Tuesday" is a plan.
+local function due_label(due)
+    local day, time = due:sub(1, 10), due:sub(12)
+    local label
+    if day == os.date("%Y-%m-%d") then
+        label = "today"
+    elseif day == os.date("%Y-%m-%d", utils.days_from(nil, 1)) then
+        label = "tomorrow"
+    else
+        local y, m, d = day:match("^(%d+)-(%d+)-(%d+)$")
+        if y == os.date("%Y") then
+            local at = os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })
+            label = string.format("%s/%s %s", m, d, os.date("%a", at))
+        else
+            label = day
+        end
+    end
+    return time ~= "" and (label .. " " .. time) or label
+end
+
+local DUE_GROUPS = {
+    overdue = "FzfkastenOverdue",
+    today = "FzfkastenDueToday",
+    week = "FzfkastenDue",
+    later = "FzfkastenDueLater",
+}
+
+local function pad(text, width)
+    return text .. string.rep(" ", width - vim.fn.strdisplaywidth(text))
+end
+
+-- One row: its text, and which stretches of it are which highlight group.
+--
+-- Priority and due lead the row in columns of their own, each as wide as the
+-- widest thing in it (`layout`), so the task text starts at the same place on
+-- every row and the eye runs down one edge. A column nobody uses in this view
+-- is not drawn at all. The text itself is left as it was written, tags
+-- included: a tag is as often a word in the sentence as it is a label.
+--
+-- Between the columns and the text sits a two-column slot saying what the row
+-- is in the outline: `▸`/`▾` for a task whose steps are folded away or shown,
+-- `↳` for a step, nothing for a task that is neither.
+--
+-- The spans are collected as the row is built rather than matched back out of
+-- it afterwards, so a `(A)` or a date that is part of somebody's sentence is
+-- never mistaken for the column.
+local function build_row(entry, layout)
+    local task, p = entry.task, entry.parts
+    local chunks, spans, col = {}, {}, 0
+    local function add(text, group)
+        if text == "" then return end
+        chunks[#chunks + 1] = text
+        if group then
+            spans[#spans + 1] = { col, col + #text, group }
+        end
+        col = col + #text
+    end
+
+    if layout.priority then
+        add(p.priority or " ", p.priority
+            and (GROUPS["FzfkastenPriority" .. p.priority] and ("FzfkastenPriority" .. p.priority)
+                or "FzfkastenPriority"))
+        add("  ")
+    end
+    if layout.due > 0 then
+        if p.due then
+            add(pad(entry.due, layout.due), DUE_GROUPS[tasks.due_bucket(p.due)])
+        else
+            add(string.rep(" ", layout.due))
+        end
+        add("  ")
+    end
+
+    add(string.rep("  ", p.depth))
+    if entry.foldable then
+        add(entry.open and "▾ " or "▸ ", "FzfkastenMeta")
+    elseif p.nested then
+        add("↳ ", "FzfkastenMeta")
+    else
+        add("  ")
+    end
+    add(p.mark)
+
+    -- The same pattern the scanner reads tags by, so what counts as a tag here
+    -- is what counted as one there. Only in the task's own text: what it hangs
+    -- off is coloured as context whole, tags and all.
+    local tag = config.options.patterns.tag
+    local at = 1
+    local from, to = p.text:find(tag, at)
+    while from do
+        add(p.text:sub(at, from - 1))
+        add(p.text:sub(from, to), "FzfkastenTag")
+        at = to + 1
+        from, to = p.text:find(tag, at)
+    end
+    add(p.text:sub(at))
+
+    if p.progress then
+        add("  ")
+        add(p.progress, "FzfkastenMeta")
+    end
+    if p.context then
+        add("  ")
+        add("← " .. p.context, "FzfkastenMeta")
+    end
+
+    local line = table.concat(chunks)
+    -- A closed row is shown for the record, not to be acted on: greyed whole,
+    -- so it reads as past at a glance and no tag or date on it draws the eye.
+    if task.done or task.cancelled then
+        spans = { { 0, #line, "FzfkastenClosed" } }
+    end
+    return line, spans
+end
+
+-- Colour a drawn row, and hang the task's note and line off the right edge as
+-- virtual text -- there, but never in the way of reading the task, and never
+-- something a yank picks up.
+local function decorate(lineno, spans, task)
     if options().source ~= false then
         vim.api.nvim_buf_set_extmark(buf, ns, lineno - 1, 0, {
             virt_text = { { string.format("%s:%d", task.rel, task.lineno), "FzfkastenMeta" } },
             virt_text_pos = "right_align",
         })
     end
-
-    -- A closed row is shown for the record, not to be acted on: greyed whole,
-    -- so it reads as past at a glance and no tag or date on it draws the eye.
-    if task.done or task.cancelled then
-        vim.api.nvim_buf_set_extmark(buf, ns, lineno - 1, 0, {
-            end_col = #line,
-            hl_group = "FzfkastenClosed",
+    for _, span in ipairs(spans) do
+        vim.api.nvim_buf_set_extmark(buf, ns, lineno - 1, span[1], {
+            end_col = span[2],
+            hl_group = span[3],
         })
-        return
     end
+end
 
-    -- Every match, not the first: a task can carry several tags.
-    local function hl(pattern, group, stop)
-        local from, to = line:find(pattern)
-        while from do
-            vim.api.nvim_buf_set_extmark(buf, ns, lineno - 1, from - 1, {
-                end_col = to,
-                hl_group = group,
-            })
-            if stop then break end
-            from, to = line:find(pattern, to + 1)
-        end
+-- Folding. A task's steps are kept out of the list until asked for: the
+-- `[0/7]` on the parent already says they are there, and seven rows of what
+-- to pack between two things due this week is seven rows of not seeing the
+-- second one.
+--
+-- Not Vim's folds, which hide lines of a buffer: here a folded step is simply
+-- not drawn, so the row map, the cursor arithmetic and `/` all see exactly
+-- what is on screen. Keyed by the note and the task's text rather than its
+-- line number, which moves every time something above it is ticked off.
+local function fold_key(task)
+    return task.path .. "\n" .. task.text
+end
+
+local function is_open(task)
+    local set = view.fold.set[fold_key(task)]
+    if set ~= nil then
+        return set
     end
-    hl("^%s*↳", "FzfkastenMeta", true)
-    hl("%(%u%)", "FzfkastenPriority", true)
-    hl("%[%d+/%d+%]", "FzfkastenMeta", true)
-    -- Only the day is compared, as the due filter does: a task due at 15:00
-    -- today is due today, not overdue, until tomorrow.
-    local overdue = task.due and task.due:sub(1, 10) < os.date("%Y-%m-%d")
-    hl("%[due [^%]]+%]", overdue and "FzfkastenOverdue" or "FzfkastenDue", true)
-    -- The same pattern the scanner reads tags by, so what counts as a tag here
-    -- is what counted as one there. Only up to the context arrow: what the
-    -- task hangs off is coloured as context whole, tags and all.
-    local head = line:match("^(.-)←") or line
-    local tag = config.options.patterns.tag
-    local from, to = head:find(tag)
-    while from do
-        vim.api.nvim_buf_set_extmark(buf, ns, lineno - 1, from - 1, {
-            end_col = to,
-            hl_group = "FzfkastenTag",
-        })
-        from, to = head:find(tag, to + 1)
-    end
-    hl("←.*$", "FzfkastenMeta", true)
+    return view.fold.all
 end
 
 -- The note's lines, from the buffer when one is loaded and from disk otherwise.
@@ -357,26 +469,81 @@ local function render()
         "",
     }
 
-    local rows, heads = {}, {}
+    -- What gets a row, in order: `{ head = label }` for a group's heading,
+    -- `{ blank = true }` between groups, and one entry per task that is not
+    -- folded away. Gathered before anything is drawn because the columns are
+    -- as wide as the widest row that made it.
+    local items = {}
+    local function gather(list, orphaned_in)
+        local function nested(task)
+            local orphaned = orphaned_in and orphaned_in[task]
+            if orphaned == nil then orphaned = task.orphaned end
+            return (task.depth or 0) > 0 and task.parent ~= nil and not orphaned, orphaned
+        end
+        -- A task is foldable when a step of it has a row to hide, which is
+        -- not the same as having steps: they may all be done, or filtered out.
+        local foldable = {}
+        for _, task in ipairs(list) do
+            if nested(task) then
+                foldable[task.parent] = true
+            end
+        end
+        for _, task in ipairs(list) do
+            local shown, at = true, task
+            while shown and nested(at) do
+                shown = is_open(at.parent)
+                at = at.parent
+            end
+            if shown then
+                local _, orphaned = nested(task)
+                local parts = tasks.entry_parts(task, orphaned)
+                table.insert(items, {
+                    task = task,
+                    parts = parts,
+                    due = parts.due and due_label(parts.due) or nil,
+                    foldable = foldable[task] or false,
+                    open = foldable[task] and is_open(task) or false,
+                })
+            end
+        end
+    end
     if view.opts.group then
         -- A heading per group, with a blank line between them. The headings
         -- are not rows, so every action passes over them as it does the
         -- list's own heading.
         for i, group in ipairs(tasks.group(collected, view.opts.group)) do
             if i > 1 then
-                table.insert(lines, "")
+                table.insert(items, { blank = true })
             end
-            table.insert(lines, string.format("%s  (%d)", group.label, #group.tasks))
-            heads[#lines] = true
-            for _, task in ipairs(group.tasks) do
-                table.insert(lines, tasks.entry_text(task, group.orphaned[task]))
-                rows[#lines] = task
-            end
+            table.insert(items, { head = string.format("%s  (%d)", group.label, #group.tasks) })
+            gather(group.tasks, group.orphaned)
         end
     else
-        for _, task in ipairs(collected) do
-            table.insert(lines, tasks.entry_text(task))
-            rows[#lines] = task
+        gather(collected)
+    end
+
+    local layout = { priority = false, due = 0 }
+    for _, item in ipairs(items) do
+        if item.task then
+            layout.priority = layout.priority or item.parts.priority ~= nil
+            if item.due then
+                layout.due = math.max(layout.due, vim.fn.strdisplaywidth(item.due))
+            end
+        end
+    end
+
+    local rows, heads, marks = {}, {}, {}
+    for _, item in ipairs(items) do
+        if item.blank then
+            table.insert(lines, "")
+        elseif item.head then
+            table.insert(lines, item.head)
+            heads[#lines] = true
+        else
+            local line, spans = build_row(item, layout)
+            table.insert(lines, line)
+            rows[#lines] = item.task
+            marks[#lines] = spans
         end
     end
     if #collected == 0 then
@@ -396,9 +563,15 @@ local function render()
         })
     end
     for lineno, task in pairs(rows) do
-        decorate(lineno, lines[lineno], task)
+        decorate(lineno, marks[lineno], task)
     end
     view.rows = rows
+    view.rows_foldable = {}
+    for _, item in ipairs(items) do
+        if item.foldable then
+            view.rows_foldable[item.task] = true
+        end
+    end
 
     -- Clamp, so finishing the last task doesn't leave the cursor past the end.
     vim.api.nvim_win_set_cursor(0, { math.max(FIRST_ROW, math.min(cursor, #lines)), 0 })
@@ -574,6 +747,35 @@ local ACTIONS = {
         desc = "Group by note / tag / due / not at all",
         fn = function() reshape({ group = tasks.next_group(view.opts.group) or false }) end,
     },
+    fold = {
+        desc = "Show or hide this task's steps",
+        -- On a step, the fold is its parent's: folding takes you up to the
+        -- row that is left, the way `zc` does inside a fold.
+        fn = on_task(function(task)
+            local target = task
+            if not view.rows_foldable[task] then
+                target = task.parent
+                if not target or not view.rows_foldable[target] then return end
+            end
+            view.fold.set[fold_key(target)] = not is_open(target)
+            render()
+            for lineno, row in pairs(view.rows) do
+                if row == target or (row.path == target.path and row.lineno == target.lineno) then
+                    vim.api.nvim_win_set_cursor(0, { lineno, 0 })
+                    break
+                end
+            end
+            preview.shown = nil
+            draw_preview(current_task())
+        end),
+    },
+    fold_all = {
+        desc = "Show or hide every task's steps",
+        fn = function()
+            view.fold = { all = not view.fold.all, set = {} }
+            render()
+        end,
+    },
     refresh = {
         desc = "Re-scan the notes",
         fn = refresh,
@@ -743,7 +945,11 @@ function M._open(opts)
     local previous = view and view.opts or {}
     view = {
         opts = vim.tbl_extend("force", previous, opts),
+        -- Which tasks have their steps showing: `all` is the rule, `set` the
+        -- exceptions to it. Kept across a reopen like the ordering is.
+        fold = view and view.fold or { all = options().fold == false, set = {} },
         rows = {},
+        rows_foldable = {},
         -- In a full-window list the window we are in *is* the origin, and
         -- `open_task` notices they are the same and edits in place.
         origin = origin,
