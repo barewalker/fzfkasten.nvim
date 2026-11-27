@@ -1027,6 +1027,23 @@ the right edge), `FzfkastenClosed` (a done or cancelled row, whole) and
 by default; a colorscheme, or `vim.api.nvim_set_hl(0, "FzfkastenTag", { ... })`
 in your config, restyles them.
 
+Some of the colour is background rather than text, so that what matters is
+found by looking at the list instead of reading it. A row that is **overdue or
+due today is tinted whole** (`FzfkastenOverdueLine`, `FzfkastenTodayLine`); the
+row under the cursor gives its tint up while the cursor is on it, so the cursor
+line stays visible. A **block of the priority's colour** runs down the left
+edge (`FzfkastenPriorityABar` / `BBar` / `CBar`, `FzfkastenPriorityBar` for any
+other letter), so a list in priority order reads as bands. The **heading is a
+bar** (`FzfkastenBar`) that counts what is running out -- `overdue 2`, `today
+1`, `this week 3` (`FzfkastenOverdueChip`, `FzfkastenTodayChip`) -- and a
+group's heading draws a rule to the window's edge. None of that is in the
+buffer's text: a yank and `/` see the rows as written.
+
+No standard group promises a faint red to put behind a line, so these are
+mixed from the scheme's own `DiagnosticError` and `DiagnosticWarn` colours and
+its `Normal` background, and mixed again when the colorscheme changes. Set any
+of them yourself and yours is kept.
+
 ### Ordering the list
 
 The list opens ordered by priority, then by due date — what you flagged, then what runs out. `<alt-s>` cycles that to two other orderings, and `<alt-r>` flips whichever one is in force:

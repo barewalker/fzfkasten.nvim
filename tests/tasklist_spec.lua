@@ -157,6 +157,25 @@ describe("tasklist: drawing", function()
             and os.date("%m/%d %a", at) or os.date("%Y-%m-%d", at)
         assert.are.equal(1, (lines()[5]:find(expected, 1, true)))
     end)
+
+    it("says so rather than drawing an empty list", function()
+        setup()
+        note("n.md", { "- [x] all done #todo" })
+        tasklist.open()
+        assert.are.equal("  No open tasks.", lines()[3])
+    end)
+
+    -- Every action reads the task off the cursor's row, so a heading or a blank
+    -- line has to map to nothing at all.
+    it("maps only task rows, not the heading or the blank", function()
+        setup()
+        note("n.md", { "- [ ] alpha #todo" })
+        tasklist.open()
+        local rows = tasklist._test.rows()
+        assert.is_nil(rows[1])
+        assert.is_nil(rows[2])
+        assert.are.equal("alpha #todo", rows[3].text)
+    end)
 end)
 
 describe("tasklist: folding", function()
@@ -218,25 +237,6 @@ describe("tasklist: folding", function()
         note("n.md", { "- [ ] parent #todo", "  - [x] step one" })
         press("r")
         assert.are.equal("  parent  [1/1]", lines()[3])
-    end)
-
-    it("says so rather than drawing an empty list", function()
-        setup()
-        note("n.md", { "- [x] all done #todo" })
-        tasklist.open()
-        assert.are.equal("  No open tasks.", lines()[3])
-    end)
-
-    -- Every action reads the task off the cursor's row, so a heading or a blank
-    -- line has to map to nothing at all.
-    it("maps only task rows, not the heading or the blank", function()
-        setup()
-        note("n.md", { "- [ ] alpha #todo" })
-        tasklist.open()
-        local rows = tasklist._test.rows()
-        assert.is_nil(rows[1])
-        assert.is_nil(rows[2])
-        assert.are.equal("alpha #todo", rows[3].text)
     end)
 end)
 
@@ -541,6 +541,97 @@ describe("tasklist: colouring", function()
             if m[2] == "FzfkastenTag" then tags[#tags + 1] = m[1] end
         end
         assert.are.same({ "#vendor", "#urgent" }, tags)
+    end)
+
+    -- Everything on one line of one of the list's namespaces, as the
+    -- extmarks' detail tables.
+    local function details(namespace, lineno)
+        local ns = vim.api.nvim_get_namespaces()[namespace]
+        local out = {}
+        for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, { lineno - 1, 0 }, { lineno - 1, -1 }, { details = true })) do
+            out[#out + 1] = m[4]
+        end
+        return out
+    end
+
+    local function day(offset)
+        return os.date("%Y-%m-%d", require("fzfkasten.utils").days_from(nil, offset))
+    end
+
+    it("tints a row that is overdue or due today, and no other", function()
+        setup()
+        note("n.md", {
+            "- [ ] (A) first #todo",
+            "- [ ] (B) late #todo due:" .. day(-2),
+            "- [ ] (B) now #todo due:" .. day(0),
+            "- [ ] (B) soon #todo due:" .. day(3),
+        })
+        tasklist.open()
+        local function tint(needle)
+            for i, line in ipairs(lines()) do
+                if line:find(needle, 1, true) then
+                    local d = details("fzfkasten-tasklist-tint", i)[1]
+                    return d and d.line_hl_group
+                end
+            end
+        end
+        assert.are.equal("FzfkastenOverdueLine", tint("late"))
+        assert.are.equal("FzfkastenTodayLine", tint("now"))
+        assert.is_nil(tint("soon"))
+        assert.is_nil(tint("first"))
+    end)
+
+    -- A line highlight hides CursorLine, so the row the cursor is on gives
+    -- its tint up and gets it back when the cursor leaves.
+    it("lifts the tint from the row the cursor is on", function()
+        setup()
+        note("n.md", { "- [ ] other #todo", "- [ ] late #todo due:" .. day(-2) })
+        tasklist.open()
+        local row = goto_row("late")
+        assert.are.equal(0, #details("fzfkasten-tasklist-tint", row))
+        goto_row("other")
+        assert.are.equal("FzfkastenOverdueLine", details("fzfkasten-tasklist-tint", row)[1].line_hl_group)
+    end)
+
+    it("counts what is running out on the heading, without changing its text", function()
+        setup()
+        note("n.md", {
+            "- [ ] late #todo due:" .. day(-2),
+            "- [ ] later #todo due:" .. day(-1),
+            "- [ ] now #todo due:" .. day(0),
+            "- [ ] far #todo due:2099-01-01",
+        })
+        tasklist.open()
+        assert.are.equal("Tasks — 4   ·   priority", lines()[1])
+        local said = {}
+        for _, d in ipairs(details("fzfkasten-tasklist", 1)) do
+            for _, chunk in ipairs(d.virt_text or {}) do
+                said[vim.trim(chunk[1])] = chunk[2]
+            end
+        end
+        assert.are.equal("FzfkastenOverdueChip", said["overdue 2"])
+        assert.are.equal("FzfkastenTodayChip", said["today 1"])
+    end)
+
+    it("says nothing on the heading when nothing is running out", function()
+        setup()
+        note("n.md", { "- [ ] far #todo due:2099-01-01" })
+        tasklist.open()
+        for _, d in ipairs(details("fzfkasten-tasklist", 1)) do
+            assert.is_nil(d.virt_text)
+        end
+    end)
+
+    it("draws a block of the priority's colour at the row's edge, off the text", function()
+        setup()
+        note("n.md", { "- [ ] (B) alpha #todo" })
+        tasklist.open()
+        assert.are.equal("B    alpha", lines()[3])
+        local block
+        for _, d in ipairs(details("fzfkasten-tasklist", 3)) do
+            if d.virt_text_pos == "inline" then block = d.virt_text[1][2] end
+        end
+        assert.are.equal("FzfkastenPriorityBBar", block)
     end)
 
     it("links its groups to standard ones unless the user set them first", function()

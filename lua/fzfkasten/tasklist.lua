@@ -50,9 +50,73 @@ local GROUPS = {
     FzfkastenClosed = "Comment",     -- a done or cancelled row, when shown at all
     FzfkastenGroup = "Title",        -- a group's heading, when the list is divided
 }
-for group, link in pairs(GROUPS) do
-    vim.api.nvim_set_hl(0, group, { link = link, default = true })
+
+-- Mix `alpha` of colour `over` into colour `under`, both 0xRRGGBB.
+local function blend(over, under, alpha)
+    local out = 0
+    for shift = 16, 0, -8 do
+        local a = math.floor(over / 2 ^ shift) % 256
+        local b = math.floor(under / 2 ^ shift) % 256
+        out = out * 256 + math.floor(a * alpha + b * (1 - alpha) + 0.5)
+    end
+    return out
 end
+
+-- Define the groups: the links above, and the ones that are a background
+-- rather than a text colour, which no standard group can be linked to because
+-- no colorscheme promises a faint red to put behind a line. Those are mixed
+-- from what the scheme does have -- its error and warning colours, thinned
+-- into its own background -- so they sit in any scheme without being chosen
+-- for one.
+--
+--   FzfkastenOverdueLine / TodayLine   behind a whole row that is running out
+--   FzfkastenOverdueChip / TodayChip   the counts in the heading
+--   FzfkastenBar                       behind the heading
+--   FzfkastenPriorityBar, ...A/B/C     the block of colour at a row's left edge
+--
+-- All `default`, so a group the user set is left as they set it. Run again
+-- on `ColorScheme`, which clears every group it did not define itself.
+local function define_highlights()
+    for group, link in pairs(GROUPS) do
+        vim.api.nvim_set_hl(0, group, { link = link, default = true })
+    end
+    local function colour(name, key)
+        local ok, hl = pcall(vim.api.nvim_get_hl, 0, { name = name, link = false })
+        return ok and hl[key] or nil
+    end
+    local dark = vim.o.background ~= "light"
+    local bg = colour("Normal", "bg") or (dark and 0x000000 or 0xffffff)
+    local fg = colour("Normal", "fg") or (dark and 0xffffff or 0x000000)
+    local function set(group, spec)
+        spec.default = true
+        vim.api.nvim_set_hl(0, group, spec)
+    end
+    local error, warn = colour("DiagnosticError", "fg"), colour("DiagnosticWarn", "fg")
+    if error then
+        set("FzfkastenOverdueLine", { bg = blend(error, bg, 0.16) })
+        set("FzfkastenOverdueChip", { fg = bg, bg = error, bold = true })
+    end
+    if warn then
+        set("FzfkastenTodayLine", { bg = blend(warn, bg, 0.14) })
+        set("FzfkastenTodayChip", { fg = bg, bg = warn, bold = true })
+    end
+    set("FzfkastenBar", { bg = blend(fg, bg, 0.1) })
+    for _, suffix in ipairs({ "", "A", "B", "C" }) do
+        local from = colour("FzfkastenPriority" .. suffix, "fg")
+        if from then
+            set("FzfkastenPriority" .. suffix .. "Bar", { bg = from })
+        end
+    end
+end
+define_highlights()
+vim.api.nvim_create_autocmd("ColorScheme", {
+    group = vim.api.nvim_create_augroup("fzfkasten-tasklist-colours", { clear = true }),
+    callback = define_highlights,
+})
+
+-- The tint behind a row lives in a namespace of its own, because it is redrawn
+-- every time the cursor moves (see `tint_rows`) and the rest is not.
+local ns_tint = vim.api.nvim_create_namespace("fzfkasten-tasklist-tint")
 
 -- The one list buffer, and what it is currently showing. Reopening reuses it
 -- rather than stacking up buffers that all say the same thing.
@@ -180,6 +244,10 @@ local DUE_GROUPS = {
     later = "FzfkastenDueLater",
 }
 
+-- Inline virtual text, which the colour block at a row's left edge is drawn
+-- with, arrived in Neovim 0.10; before that the block is simply not drawn.
+local INLINE = vim.fn.has("nvim-0.10") == 1
+
 local function pad(text, width)
     return text .. string.rep(" ", width - vim.fn.strdisplaywidth(text))
 end
@@ -283,6 +351,51 @@ local function decorate(lineno, spans, task)
             end_col = span[2],
             hl_group = span[3],
         })
+    end
+    -- A block of the priority's colour down the left edge, so a list ordered
+    -- by priority reads as bands before a letter is read. A coloured space
+    -- rather than a block character: those are ambiguous-width, and come out
+    -- two columns wide in a CJK font. Virtual, so the row's own text -- what
+    -- `/` searches and a yank takes -- starts at column 0 as before.
+    if INLINE and not (task.done or task.cancelled) then
+        local group = task.priority
+            and (GROUPS["FzfkastenPriority" .. task.priority]
+                and ("FzfkastenPriority" .. task.priority .. "Bar") or "FzfkastenPriorityBar")
+        vim.api.nvim_buf_set_extmark(buf, ns, lineno - 1, 0, {
+            -- The gap after it carries no group, so a tint or the cursor line
+            -- runs through it unbroken.
+            virt_text = { group and { " ", group } or { " " }, { " " } },
+            virt_text_pos = "inline",
+            right_gravity = false,
+        })
+    end
+end
+
+-- Which rows get a background, and which: a task that is overdue or due today
+-- is tinted whole, so it is found by looking at the list rather than by
+-- reading its date column. Only those two -- a background on every row would
+-- be a background on none.
+local function tint_of(task)
+    if task.done or task.cancelled or not task.due then return nil end
+    local bucket = tasks.due_bucket(task.due)
+    return bucket == "overdue" and "FzfkastenOverdueLine"
+        or bucket == "today" and "FzfkastenTodayLine"
+        or nil
+end
+
+-- Put the tints on, leaving out the row the cursor is on. A line highlight
+-- from an extmark is drawn over `CursorLine` in most colorschemes, so a tinted
+-- row would be the one place the cursor could not be seen -- and the cursor
+-- is what every key in this buffer acts on.
+local function tint_rows()
+    if not alive() or not view then return end
+    vim.api.nvim_buf_clear_namespace(buf, ns_tint, 0, -1)
+    local win = view.win
+    local at = win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_cursor(win)[1] or 0
+    for lineno, group in pairs(view.tints or {}) do
+        if lineno ~= at then
+            pcall(vim.api.nvim_buf_set_extmark, buf, ns_tint, lineno - 1, 0, { line_hl_group = group })
+        end
     end
 end
 
@@ -556,16 +669,54 @@ local function render()
     set_lines(lines)
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
     vim.api.nvim_buf_set_extmark(buf, ns, 0, 0, { end_col = #lines[1], hl_group = "Title" })
+    -- The heading is a bar across the window, with what is running out counted
+    -- on it: how many are overdue and how many are due today is the first
+    -- thing the list is opened to find out, and it should not take a scroll.
+    -- Virtual text, so the heading's own words stay what they were.
+    local counts = { overdue = 0, today = 0, week = 0 }
+    for _, task in ipairs(collected) do
+        if task.due and not (task.done or task.cancelled) then
+            local bucket = tasks.due_bucket(task.due)
+            if counts[bucket] then
+                counts[bucket] = counts[bucket] + 1
+            end
+        end
+    end
+    local chips = {}
+    if counts.overdue > 0 then
+        vim.list_extend(chips, { { "  ", "FzfkastenBar" },
+            { string.format(" overdue %d ", counts.overdue), "FzfkastenOverdueChip" } })
+    end
+    if counts.today > 0 then
+        vim.list_extend(chips, { { "  ", "FzfkastenBar" },
+            { string.format(" today %d ", counts.today), "FzfkastenTodayChip" } })
+    end
+    if counts.week > 0 then
+        vim.list_extend(chips, { { string.format("  this week %d", counts.week), { "FzfkastenBar", "FzfkastenMeta" } } })
+    end
+    vim.api.nvim_buf_set_extmark(buf, ns, 0, 0, {
+        line_hl_group = "FzfkastenBar",
+        virt_text = #chips > 0 and chips or nil,
+        virt_text_pos = "eol",
+    })
     for lineno in pairs(heads) do
+        -- A rule runs from a group's heading to the window's edge, so the
+        -- groups are separated by something drawn rather than by a blank
+        -- line alone. Longer than any window; `nowrap` cuts it.
         vim.api.nvim_buf_set_extmark(buf, ns, lineno - 1, 0, {
             end_col = #lines[lineno],
             hl_group = "FzfkastenGroup",
+            virt_text = { { "  " .. string.rep("─", 400), "FzfkastenMeta" } },
+            virt_text_pos = "eol",
         })
     end
+    local tints = {}
     for lineno, task in pairs(rows) do
         decorate(lineno, marks[lineno], task)
+        tints[lineno] = tint_of(task)
     end
     view.rows = rows
+    view.tints = tints
     view.rows_foldable = {}
     for _, item in ipairs(items) do
         if item.foldable then
@@ -575,6 +726,8 @@ local function render()
 
     -- Clamp, so finishing the last task doesn't leave the cursor past the end.
     vim.api.nvim_win_set_cursor(0, { math.max(FIRST_ROW, math.min(cursor, #lines)), 0 })
+
+    tint_rows()
 
     -- The row under the cursor is a different task now, even when the cursor
     -- did not move, so the preview is redrawn unconditionally.
@@ -973,7 +1126,10 @@ function M._open(opts)
     vim.api.nvim_create_autocmd("CursorMoved", {
         group = augroup,
         buffer = buf,
-        callback = function() draw_preview(current_task()) end,
+        callback = function()
+            tint_rows()
+            draw_preview(current_task())
+        end,
     })
     vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
         group = augroup,
