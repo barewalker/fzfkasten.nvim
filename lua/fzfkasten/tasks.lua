@@ -42,8 +42,14 @@ local HISTORY_MAX = 50
 
 -- `added` marks an entry whose line was appended, not rewritten: it has no
 -- `before` to restore, so `M.undo` deletes the line instead of replacing it.
-local function remember(path, lineno, before, after, added)
-    table.insert(history, { path = path, lineno = lineno, before = before, after = after, added = added })
+--
+-- `also` lists further lines of the same note rewritten by the same key --
+-- `{ { lineno, before, after }, ... }`, the steps completed along with their
+-- parent -- so that one undo puts back all of what one key did.
+local function remember(path, lineno, before, after, added, also)
+    table.insert(history, {
+        path = path, lineno = lineno, before = before, after = after, added = added, also = also,
+    })
     if #history > HISTORY_MAX then
         table.remove(history, 1)
     end
@@ -438,6 +444,86 @@ end
 
 local function toggle_line(line)
     return keeping_block_id(line, toggle_line_bare)
+end
+
+-- The lines nested under `lineno`: everything below it indented further, up
+-- to the first line that is not. Blank lines and lines that cannot hold a
+-- task (`scannable`: inside a code fence) neither belong nor end the run, so
+-- a fenced example written flush left under a step does not cut the steps
+-- after it off from their parent.
+local function nested_under(lines, lineno, scannable)
+    local indent = indent_width(lines[lineno])
+    local out = {}
+    for i = lineno + 1, #lines do
+        local line = lines[i]
+        if scannable[i] and line:match("%S") then
+            if indent_width(line) <= indent then
+                break
+            end
+            table.insert(out, i)
+        end
+    end
+    return out
+end
+
+-- Toggle the checkboxes on `line1..line2` of a note, and return what to write:
+-- `{ [lineno] = new text }`, or nil plus a reason when nothing would change.
+--
+-- One line flips, as `toggle_line` does. A range goes one way as a whole:
+-- while anything in it is still open, the open ones are completed and the
+-- rest left alone; only a range with nothing open is reopened. Flipping each
+-- line by itself would turn a half-finished list into its own negative, which
+-- is never what selecting a list and ticking it means.
+--
+-- Completing a task completes the open steps nested under it, however deep
+-- and whether or not the range reaches them: a parent ticked off over open
+-- steps is a list that contradicts itself. A cancelled step stays cancelled.
+-- Reopening does not travel down -- that the parent turned out unfinished
+-- says nothing about which of its steps did.
+local function toggle_lines(lines, line1, line2)
+    local o = config.options.tasks
+    local _, fm_end = parse_frontmatter(lines)
+    local scannable = scannable_lines(lines, fm_end)
+    local single = line1 == line2
+
+    local function mark_of(lineno)
+        local cb = split_checkbox(lines[lineno])
+        return cb and cb.mark
+    end
+
+    -- A single line is taken as it is, as it always was; a range leaves out
+    -- what cannot hold a task, so a fenced `- [ ]` in the middle of a
+    -- selection is not rewritten.
+    local open, closed, cancelled = {}, {}, false
+    for lineno = line1, line2 do
+        local mark = (single or scannable[lineno]) and mark_of(lineno)
+        if mark == o.marks.cancelled then
+            cancelled = true
+        elseif mark == o.marks.open then
+            table.insert(open, lineno)
+        elseif mark then
+            table.insert(closed, lineno)
+        end
+    end
+
+    local out = {}
+    if #open > 0 then
+        for _, lineno in ipairs(open) do
+            out[lineno] = toggle_line(lines[lineno])
+            for _, below in ipairs(nested_under(lines, lineno, scannable)) do
+                if not out[below] and mark_of(below) == o.marks.open then
+                    out[below] = toggle_line(lines[below])
+                end
+            end
+        end
+    elseif #closed > 0 then
+        for _, lineno in ipairs(closed) do
+            out[lineno] = toggle_line(lines[lineno])
+        end
+    else
+        return nil, cancelled and "cancelled" or nil
+    end
+    return out
 end
 
 -- Cancel a task, or reopen one already cancelled. Returns the rewritten line,
@@ -1344,6 +1430,8 @@ local function to_entry(task, group, width)
 end
 
 --- Flip a single checkbox in a note on disk, keeping any loaded buffer in step.
+--- Completing a task completes the open steps nested under it as well, and
+--- one `M.undo` puts all of them back.
 --- Refuses to touch a file whose buffer has unsaved changes.
 --- @param path string absolute path to the note
 --- @param lineno number 1-indexed line holding the checkbox
@@ -1368,8 +1456,8 @@ function M.toggle_at(path, lineno)
         return false
     end
 
-    local toggled, why = toggle_line(line)
-    if not toggled then
+    local out, why = toggle_lines(lines, lineno, lineno)
+    if not out then
         vim.notify(
             why == "cancelled"
                 and "[Fzfkasten] That task is cancelled. Reopen it first."
@@ -1379,9 +1467,16 @@ function M.toggle_at(path, lineno)
         return false
     end
 
-    lines[lineno] = toggled
+    -- The steps completed along with it ride on the same undo entry.
+    local also = {}
+    for below, text in pairs(out) do
+        if below ~= lineno then
+            table.insert(also, { lineno = below, before = lines[below], after = text })
+        end
+        lines[below] = text
+    end
     vim.fn.writefile(lines, path)
-    remember(path, lineno, line, toggled)
+    remember(path, lineno, line, out[lineno], nil, #also > 0 and also or nil)
     if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
         -- Cosmetic, and this may run from fzf's terminal context, so defer it.
         -- Correctness doesn't depend on it: everything re-reads from disk.
@@ -1463,21 +1558,45 @@ local function buffer_writable()
     return false
 end
 
---- Toggle the checkbox on the current line of the current buffer.
-function M.toggle()
+--- Toggle the checkbox on the current line of the current buffer, or every
+--- checkbox in a range.
+---
+--- Completing a task completes the open steps nested under it too. A range
+--- goes one way as a whole: its open tasks are completed, and only a range
+--- with nothing open is reopened (see `toggle_lines`). Either way it is one
+--- change to the buffer, so one `u`.
+--- @param opts table|nil `{ line1 = number, line2 = number }`, 1-indexed and
+---   inclusive; defaults to the cursor line.
+function M.toggle(opts)
     if not buffer_writable() then return end
-    local lineno = vim.api.nvim_win_get_cursor(0)[1]
-    local toggled, why = toggle_line(vim.api.nvim_get_current_line())
-    if not toggled then
+    opts = opts or {}
+    local line1 = opts.line1 or vim.api.nvim_win_get_cursor(0)[1]
+    local line2 = opts.line2 or line1
+    if line2 < line1 then
+        line1, line2 = line2, line1
+    end
+    local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    line2 = math.min(line2, #lines)
+
+    local out, why = toggle_lines(lines, line1, line2)
+    if not out then
+        local single = line1 == line2
         vim.notify(
             why == "cancelled"
-                and "[Fzfkasten] This task is cancelled. Reopen it first."
-                or "[Fzfkasten] No checkbox on this line.",
+                and (single and "[Fzfkasten] This task is cancelled. Reopen it first."
+                    or "[Fzfkasten] Every task in that range is cancelled. Reopen them first.")
+                or (single and "[Fzfkasten] No checkbox on this line."
+                    or "[Fzfkasten] No checkbox in that range."),
             vim.log.levels.WARN
         )
         return
     end
-    vim.api.nvim_buf_set_lines(0, lineno - 1, lineno, false, { toggled })
+    -- Line by line rather than the span in one piece, so marks and signs on
+    -- the lines in between stay where they are. Still a single undo step:
+    -- they are all made inside the one command.
+    for lineno, text in pairs(out) do
+        vim.api.nvim_buf_set_lines(0, lineno - 1, lineno, false, { text })
+    end
 end
 
 -- Why `cancel_line` refused, in words. Shared so the buffer and the file paths
@@ -1761,7 +1880,11 @@ function M.undo()
     end
     -- Someone has edited the line since -- possibly the task moved, possibly
     -- it was rewritten by hand. Their text is worth more than our undo.
-    if lines[last.lineno] ~= last.after then
+    local intact = lines[last.lineno] == last.after
+    for _, other in ipairs(last.also or {}) do
+        intact = intact and lines[other.lineno] == other.after
+    end
+    if not intact then
         table.remove(history)
         vim.notify("[Fzfkasten] That line has changed since; left as it is.",
             vim.log.levels.WARN)
@@ -1774,6 +1897,9 @@ function M.undo()
         table.remove(lines, last.lineno)
     else
         lines[last.lineno] = last.before
+        for _, other in ipairs(last.also or {}) do
+            lines[other.lineno] = other.before
+        end
     end
     vim.fn.writefile(lines, last.path)
     table.remove(history)
@@ -2351,6 +2477,7 @@ M._test = {
     parse_task_text = parse_task_text,
     split_checkbox = split_checkbox,
     toggle_line = toggle_line,
+    toggle_lines = toggle_lines,
     cancel_line = cancel_line,
     tag_line = tag_line,
     new_task_line = new_task_line,

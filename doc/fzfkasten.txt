@@ -194,7 +194,13 @@ COMMANDS
   colorscheme's DiagnosticError/DiagnosticWarn and Normal colours; set one
   yourself and yours is kept.
 - FzfKastenTaskListInbox: The same buffer, showing the inbox.
-- FzfKastenTaskToggle: Toggle the checkbox on the current line.
+- FzfKastenTaskToggle: Toggle the checkbox on the current line. Completing a
+  task completes the open steps nested under it too (a cancelled step stays
+  cancelled); reopening it leaves the steps as they are. Takes a range: the
+  open tasks in a selection are all completed, and a selection with nothing
+  open is reopened. One change, so one `u`. The task list's and the picker's
+  toggle complete nested steps the same way, and FzfKastenTaskUndo puts them
+  back together.
 - FzfKastenFollowLink / FzfKastenGotoLink: Follow the [[wikilink]] under the
   cursor. An anchor puts the cursor on that heading ([[note#Results]] opens
   note at its "## Results"), matched on the heading text, case-insensitively;
