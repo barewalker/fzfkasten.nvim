@@ -73,6 +73,126 @@ describe("toggle_line", function()
     end)
 end)
 
+describe("toggle_lines", function()
+    before_each(function() setup() end)
+
+    local function is_done(line)
+        return line ~= nil and line:match("^%s*%- %[x%] .* done:%d%d%d%d%-%d%d%-%d%d %d%d:%d%d$") ~= nil
+    end
+
+    local function keys(out)
+        local ks = vim.tbl_keys(out)
+        table.sort(ks)
+        return ks
+    end
+
+    it("completes the open steps under a task completed", function()
+        local out = t.toggle_lines({
+            "- [ ] parent",
+            "  - [ ] one",
+            "    - [ ] deeper",
+            "  - a note, no box",
+            "",
+            "  - [ ] two",
+            "- [ ] sibling",
+        }, 1, 1)
+        assert.are.same({ 1, 2, 3, 6 }, keys(out))
+        for _, lineno in ipairs({ 1, 2, 3, 6 }) do
+            assert.is_true(is_done(out[lineno]))
+        end
+    end)
+
+    it("leaves a step that is already done or cancelled as it is", function()
+        local out = t.toggle_lines({
+            "- [ ] parent",
+            "  - [x] one done:2026-07-17 10:00",
+            "  - [-] ~~two~~",
+            "  - [ ] three",
+        }, 1, 1)
+        assert.are.same({ 1, 4 }, keys(out))
+    end)
+
+    it("reopens a task without reopening its steps", function()
+        local out = t.toggle_lines({
+            "- [x] parent done:2026-07-17 10:00",
+            "  - [x] one done:2026-07-17 09:00",
+        }, 1, 1)
+        assert.are.same({ [1] = "- [ ] parent" }, out)
+    end)
+
+    it("stops at the first line that is not nested, checkbox or not", function()
+        local out = t.toggle_lines({
+            "  - [ ] parent",
+            "    - [ ] one",
+            "Some prose.",
+            "    - [ ] not a step of it",
+        }, 1, 1)
+        assert.are.same({ 1, 2 }, keys(out))
+    end)
+
+    it("is not cut short by a fence written flush left under a step", function()
+        local out = t.toggle_lines({
+            "- [ ] parent",
+            "  - [ ] one",
+            "```",
+            "- [ ] an example, not a task",
+            "```",
+            "  - [ ] two",
+        }, 1, 1)
+        assert.are.same({ 1, 2, 6 }, keys(out))
+    end)
+
+    it("completes what is open in a range and leaves the done ones alone", function()
+        local lines = {
+            "- [ ] alpha",
+            "- [x] beta done:2026-07-17 10:00",
+            "prose",
+            "- [-] ~~gamma~~",
+            "- [ ] delta",
+            "- [ ] outside",
+        }
+        local out = t.toggle_lines(lines, 1, 5)
+        assert.are.same({ 1, 5 }, keys(out))
+        assert.is_true(is_done(out[1]))
+        assert.is_true(is_done(out[5]))
+    end)
+
+    it("reopens a range only when nothing in it is open", function()
+        local out = t.toggle_lines({
+            "- [x] alpha done:2026-07-17 10:00",
+            "- [-] ~~gamma~~",
+            "- [x] beta done:2026-07-17 10:00",
+        }, 1, 3)
+        assert.are.same({ [1] = "- [ ] alpha", [3] = "- [ ] beta" }, out)
+    end)
+
+    it("reaches steps below the end of the range", function()
+        local out = t.toggle_lines({
+            "- [ ] alpha",
+            "- [ ] parent",
+            "  - [ ] step",
+        }, 1, 2)
+        assert.are.same({ 1, 2, 3 }, keys(out))
+    end)
+
+    it("skips a fenced checkbox inside a range", function()
+        local out = t.toggle_lines({
+            "- [ ] alpha",
+            "```",
+            "- [ ] an example",
+            "```",
+        }, 1, 4)
+        assert.are.same({ 1 }, keys(out))
+    end)
+
+    it("refuses a line or a range with nothing to toggle", function()
+        assert.is_nil(t.toggle_lines({ "prose", "more" }, 1, 2))
+        local out, why = t.toggle_lines({ "- [-] ~~a~~", "- [-] ~~b~~" }, 1, 2)
+        assert.is_nil(out)
+        assert.are.equal("cancelled", why)
+    end)
+end)
+
 describe("cancel_line", function()
     before_each(function() setup() end)
 

@@ -198,6 +198,37 @@ describe("undo", function()
         assert.is_false(tasks.undo())
     end)
 
+    -- One key completed the task and its steps, so one undo has to put all of
+    -- them back: an undo that reopened the parent and left the steps done
+    -- would leave a note no key ever wrote.
+    it("puts a task and the steps completed with it back in one go", function()
+        setup()
+        note("n.md", { "- [ ] alpha #todo", "  - [ ] one", "  - [x] two", "- [ ] beta #todo" })
+        local before = read("n.md")
+        assert.is_true(tasks.toggle_at(path("n.md"), 1))
+        local after = read("n.md")
+        assert.is_truthy(after[1]:match("^%- %[x%] alpha #todo done:"))
+        assert.is_truthy(after[2]:match("^  %- %[x%] one done:"))
+        assert.are.equal("  - [x] two", after[3])
+        assert.are.equal("- [ ] beta #todo", after[4])
+        assert.are.equal(1, tasks._test.history_size())
+
+        assert.is_true(tasks.undo())
+        assert.are.same(before, read("n.md"))
+    end)
+
+    it("refuses when a step completed with the task has changed since", function()
+        setup()
+        note("n.md", { "- [ ] alpha #todo", "  - [ ] one" })
+        assert.is_true(tasks.toggle_at(path("n.md"), 1))
+        local lines = read("n.md")
+        lines[2] = "  - [x] one, reworded"
+        vim.fn.writefile(lines, path("n.md"))
+
+        assert.is_false(tasks.undo())
+        assert.are.same(lines, read("n.md"))
+    end)
+
     it("puts a rewritten line back exactly", function()
         setup()
         note("n.md", { "- [ ] alpha #todo", "- [ ] beta #todo" })
@@ -351,5 +382,57 @@ describe("add", function()
         setup({ tasks = { capture_note = false, always = { "tasks/standing.md" } } })
         assert.is_true(tasks.add("something"))
         assert.are.same({ "- [ ] something #todo" }, read("tasks/standing.md"))
+    end)
+end)
+
+-- `:FzfKastenTaskToggle` in the note itself: the buffer is what is edited, and
+-- Vim's `u` is what undoes it -- in one step, however many lines one call
+-- rewrote. Called as the function the command wraps: the suite runs with
+-- `--noplugin`, so the command itself is not defined here.
+describe("toggle in a buffer", function()
+    after_each(cleanup)
+
+    local function open(lines)
+        note("n.md", lines)
+        vim.cmd("edit " .. path("n.md"))
+    end
+
+    local function buffer()
+        return vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    end
+
+    it("completes the steps under the cursor line's task", function()
+        setup()
+        open({ "- [ ] alpha", "  - [ ] one", "- [ ] beta" })
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+        tasks.toggle()
+        local got = buffer()
+        assert.is_truthy(got[1]:match("^%- %[x%] alpha done:"))
+        assert.is_truthy(got[2]:match("^  %- %[x%] one done:"))
+        assert.are.equal("- [ ] beta", got[3])
+        -- The history is `M.undo`'s, for writes to a file; this is `u`'s.
+        assert.are.equal(0, tasks._test.history_size())
+    end)
+
+    it("takes a range, and is one undo step", function()
+        setup()
+        local lines = { "- [ ] alpha", "- [x] beta", "- [ ] gamma", "- [ ] delta" }
+        open(lines)
+        tasks.toggle({ line1 = 1, line2 = 3 })
+        local got = buffer()
+        assert.is_truthy(got[1]:match("^%- %[x%] alpha done:"))
+        assert.are.equal("- [x] beta", got[2])
+        assert.is_truthy(got[3]:match("^%- %[x%] gamma done:"))
+        assert.are.equal("- [ ] delta", got[4])
+
+        vim.cmd("silent undo")
+        assert.are.same(lines, buffer())
+    end)
+
+    it("reopens a range that holds nothing open", function()
+        setup()
+        open({ "- [x] alpha done:2026-07-17 10:00", "- [x] beta" })
+        tasks.toggle({ line1 = 1, line2 = 2 })
+        assert.are.same({ "- [ ] alpha", "- [ ] beta" }, buffer())
     end)
 end)

@@ -50,7 +50,7 @@ M.week_digest = function(week) require('fzfkasten.week').digest(week) end
 M.agenda = function(week) require('fzfkasten.calendar').pick(week) end
 M.calendar_events = function(from, to, opts) return require('fzfkasten.calendar').fetch(from, to, opts) end
 M.tasks = function() require('fzfkasten.tasks').pick() end
-M.task_toggle = function() require('fzfkasten.tasks').toggle() end
+M.task_toggle = function(opts) require('fzfkasten.tasks').toggle(opts) end
 -- With text, capture it. Without, prompt: bound to a key, one press then type
 -- is the whole capture, no note to open and nothing to aim at.
 M.task_add = function(text)
