@@ -185,6 +185,14 @@ COMMANDS
   (within a week), FzfkastenDueLater, FzfkastenMeta, FzfkastenClosed,
   FzfkastenGroup -- linked to standard groups by default and restyled with
   |nvim_set_hl()|.
+  Backgrounds mark what matters: a row overdue or due today is tinted whole
+  (FzfkastenOverdueLine, FzfkastenTodayLine; not while the cursor is on it),
+  a block of the priority's colour runs down the left edge
+  (FzfkastenPriorityBar, ...ABar/BBar/CBar), and the heading is a bar
+  (FzfkastenBar) counting what is overdue, due today and due this week
+  (FzfkastenOverdueChip, FzfkastenTodayChip). These are mixed from the
+  colorscheme's DiagnosticError/DiagnosticWarn and Normal colours; set one
+  yourself and yours is kept.
 - FzfKastenTaskListInbox: The same buffer, showing the inbox.
 - FzfKastenTaskToggle: Toggle the checkbox on the current line.
 - FzfKastenFollowLink / FzfKastenGotoLink: Follow the [[wikilink]] under the
