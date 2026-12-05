@@ -32,7 +32,7 @@ function M.mark(bufnr)
     if opts.disable_format ~= false then
         -- conform.nvim honours these; we also set generic flags that common
         -- "format on save" autocmds tend to check. Users with a bespoke setup
-        -- can additionally gate on `vim.b.fzfkasten` (see README).
+        -- can additionally gate on `vim.b.fzfkasten` (see docs/configuration.md).
         vim.b[bufnr].disable_autoformat = true
         vim.b[bufnr].autoformat = false
         vim.b[bufnr].format_on_save = false
