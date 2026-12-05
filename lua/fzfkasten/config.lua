@@ -118,6 +118,42 @@ M.defaults = {
      -- Neovim (a sync, another program) without waiting for the next redraw.
      watch = true,
    },
+   -- What links to a note, shown under its last line: each line with the
+   -- list items it sits under and what is nested under it, then the lines
+   -- that name the note without linking to it. Worked with the fold keys:
+   -- zj below the last fold goes down into them, zk at their top comes back,
+   -- za/zo/zc fold inside, zM/zR in the note fold them with everything else.
+   references = {
+     enabled = true,
+     -- List the lines that name the note without a link.
+     unlinked = true,
+     -- ...but not for a name this short (in characters): a two-letter name
+     -- is found everywhere.
+     unlinked_min_length = 3,
+     -- At most this many mentions listed.
+     max_unlinked = 200,
+     -- Lines nested under a linking line shown with it. 0 for all.
+     context_lines = 8,
+     -- Colour the lines as markdown, as an embed is.
+     highlight = true,
+     -- Share of the note's window the references take when opened.
+     height = 0.4,
+     -- zj / zM / zR in a note reach the references. false leaves them alone;
+     -- :FzfKastenReferences goes in, :FzfKastenReferencesToggle folds.
+     fold_keys = true,
+     ignore_dirs = { "templates" },
+     -- Keys in the opened references. A list binds several.
+     keys = {
+       open = { "<CR>", "gf" }, -- open the line the row stands for
+       link = "L",              -- link the mention (or the ones selected)
+       undo = "u",              -- put back what the last link (or task key) rewrote
+       close = "q",             -- back up into the note
+     },
+     labels = {
+       linked = "Linked references",
+       unlinked = "Unlinked mentions",
+     },
+   },
    patterns = {
      tag = [[#([%w_-]+)]],
      link = [=[%[%[(.-)%]%]]=],
@@ -689,6 +725,9 @@ function M.setup(user_opts)
  end
  if (M.options.embed or {}).enabled ~= false then
   require('fzfkasten.embed').enable()
+ end
+ if (M.options.references or {}).enabled ~= false then
+  require('fzfkasten.references').enable()
  end
 end
 

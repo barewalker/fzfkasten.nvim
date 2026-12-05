@@ -25,6 +25,8 @@ M.yank_link = function() require('fzfkasten.pickers').yank_block_link() end
 -- Writes ids too: one for a single line, one at each end of a range.
 M.yank_embed = function(first, last) require('fzfkasten.pickers').yank_block_embed(first, last) end
 M.show_backlinks = function() require('fzfkasten.pickers').show_backlinks(vim.api.nvim_buf_get_name(0)) end
+M.references = function() return require('fzfkasten.references').enter() end
+M.references_toggle = function() require('fzfkasten.references').toggle() end
 M.rename_note = function() require('fzfkasten.core').rename_note_interactively() end
 M.link_tree = function(depth)
     require('fzfkasten.graph').link_tree(vim.api.nvim_buf_get_name(0), depth)

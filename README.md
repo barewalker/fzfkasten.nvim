@@ -34,6 +34,7 @@ A super lightweight and fast Zettelkasten plugin for Neovim, powered by `fzf-lua
 - [x] **The calendar**: `:FzfKastenAgenda` browses a week of your calendar, `{{agenda}}` writes the day's events into a note from its template, and the week digest puts the week's events in front of its notes. Read through gcalcli by default, or any command that prints the same lines; cached, so a note's creation never waits on the network. See [The calendar](#the-calendar).
 - [x] **A week at a time**: `:FzfKastenWeekNotes` lists the notes dated in a week, whatever they are filed under; `:FzfKastenWeekDigest` lays them out in one buffer — outline, opening lines, and the tasks finished — as the material a weekly review is written from. See [Looking back over a week](#looking-back-over-a-week).
 - [x] **Claude Code Integration**: Optional. Sends notes and named prompts to the Claude Code running in a herdr or tmux pane — on this machine or over ssh — by typing into it. Disabled by default; see [Claude Code Integration](#claude-code-integration).
+- [x] **References under a note**: Every note shows, under its last line, the lines in other notes that link to it — each with the heading and list items it sits under and what is nested under it — and then the lines that name it without a link, which one key turns into links. Worked with the fold keys: `zj` below the last fold goes down into them, `zk` comes back, `zM`/`zR` fold them with the rest. See [References under a note](#references-under-a-note).
 - [x] **Embeds**: `![[note#^id]]` shows the lines the link points at under the link — one line, a list item with what is nested under it, a range `![[note#^a..^b]]`, or a section `![[note#Heading]]`. They are drawn, not copied: what you see is what the other note says now. See [Embeds](#embeds).
 - [x] **Link Aliasing**: `[[note|alias]]` syntax is supported across follow link, backlinks, and rename. Anchors too — `[[note#heading]]` for a section and `[[note#^id]]` for a single line — and all three read them alike.
 - [x] **Filename Sanitization**: Unicode-safe default (preserves CJK) with a user-overridable `transform.sanitize_filename` hook.
@@ -473,6 +474,113 @@ written.
 `FzfkastenEmbed` lies under all of it (the text nothing else colours),
 `FzfkastenEmbedBorder` is the bar and the "more lines" note, and
 `FzfkastenEmbedMissing` what is said when there is nothing to quote.
+
+## References under a note
+
+Inspired by Logseq's linked references, worked the Vim way: with the fold keys.
+
+Below the last line of every note, what refers to it:
+
+```markdown
+…the note's last line
+
+── ▾ Linked references (3) ──
+     2026-11-18 B12 visit
+     ▎ ## Next demo
+     ▎ - prepare
+     ▎   - bring the [[Atlas]] cover
+     ▎     - and a spare heater
+     2026-W47
+     ▎ - [[Atlas]] first sale: decide the direction
+── ▸ Unlinked mentions (12) ──
+```
+
+**Linked references** are the lines that link to the note, read the way every
+other part of fzfkasten reads a link: `[[Atlas]]`, `[[Atlas|alias]]`,
+`[[Atlas#heading]]`, `[[dir/Atlas]]` and `![[Atlas#^id]]` all count, `[[Atlas-old]]`
+does not. A line pulled out of an outline means little on its own, so each comes
+with the heading it is under, the list items it is nested in, and what is nested
+under it (`references.context_lines`, 8). Notes are listed newest first by the
+date in their name (`2026-11-18 …`, `2026-W47`), the rest after them by name.
+
+**Unlinked mentions** are the lines that name the note without linking to it —
+where a link is missing. Case is ignored; a name that begins or ends with a
+letter or digit has to stand as a word, so `B12` is not found in `B120`; a
+Japanese name is found wherever it is written. Names shorter than
+`references.unlinked_min_length` (3 characters) are not looked for. They start
+folded: counted, not listed.
+
+### The fold keys
+
+The references are a fold under the note, and are worked with the keys you fold
+with anyway:
+
+| Key | In the note | In the references |
+|---|---|---|
+| `zj` | next fold; **below the last fold, down into the references** | next fold |
+| `zk` | previous fold | previous fold; **at the top, back up into the note** |
+| `za` `zo` `zc` `zA` `zO` `zC` | the note's folds | each section and each note referring is a fold |
+| `zM` / `zR` | close / open every fold, **the references included** | close / open every fold |
+| `<CR>`, `gf` | | open the line the row stands for (on a section: fold it) |
+| `L` | | link the mention under the cursor, or the ones selected |
+| `u` | | put back what the last `L` rewrote (`:FzfKastenTaskUndo` anywhere) |
+| `q` | | back up into the note |
+
+Drawn under the note they are virtual lines, which no cursor can enter, so going
+down into them opens the same rows as a real buffer in a split under the note,
+where every motion, search and fold works. **What you fold there is what is
+drawn under the note when you come back up**: close the group of a note you
+have read, and it stays one line. Sections are folded alike in every note (close
+the mentions once and they stay closed); a note's own groups are remembered per
+note, for the session.
+
+`zj`, `zM` and `zR` are mapped in note buffers only, and only add to what they
+already do: `zj` goes into the references only where Vim's `zj` has no fold to
+go to, and `zM`/`zR` first run whatever they ran before (a folding plugin's
+version, or Vim's own). `fold_keys = false` leaves them alone; then
+`:FzfKastenReferences` goes in and `:FzfKastenReferencesToggle` folds and
+unfolds the references in one go. Both are in the panel too.
+
+**Linking a mention** (`L`) writes the note it is in: the first place on the
+line where the name stands becomes `[[Atlas]]` — `[[Atlas|atlas]]` where it was
+written in another case, so the line still reads as it did. It refuses a note
+with unsaved changes in a buffer here, and a line that no longer says what was
+found, rather than write to a line you have not seen. The note is written on disk,
+where Vim's `u` cannot reach, so the edit goes on the same undo history as the
+task keys: `u` in the references, or `:FzfKastenTaskUndo` anywhere, puts the
+line back — unless it has been changed since, in which case your text is left
+as it is.
+
+### How it is found
+
+One `rg` over the collection per note shown, off the main loop, so opening a
+note never waits for it: what is already known is drawn at once and redrawn
+when the answer comes. It is asked again when a note is written and when
+Neovim gets the focus back (a sync may have changed notes meanwhile). Only the
+notes that link are read for their context. Lines are read from the files, so
+an edit not yet saved elsewhere shows once it is.
+
+```lua
+references = {
+  enabled = true,
+  unlinked = true,            -- list the mentions without a link
+  unlinked_min_length = 3,    -- in characters
+  max_unlinked = 200,
+  context_lines = 8,          -- lines nested under a linking line; 0 for all
+  highlight = true,           -- colour the lines as markdown, as an embed is
+  height = 0.4,               -- share of the note's window, opened
+  fold_keys = true,           -- zj / zM / zR reach the references
+  ignore_dirs = { "templates" },
+  keys = { open = { "<CR>", "gf" }, link = "L", undo = "u", close = "q" },
+  labels = { linked = "Linked references", unlinked = "Unlinked mentions" },
+},
+```
+
+Highlight groups: `FzfkastenRefSection` (the section lines), `FzfkastenRefNote`
+(the note names), `FzfkastenRefBorder` (the rules and bars),
+`FzfkastenRefContext` (the heading and items a line is under),
+`FzfkastenRefText` (the lines themselves) and `FzfkastenRefMention` (the name,
+in an unlinked mention).
 
 ## The link graph
 
@@ -1795,6 +1903,7 @@ What the suite covers, and why in that order:
 | `tasks_spec` | The string surgery — rewriting a mark, wrapping a strike inside a priority, stripping a stamp — plus nesting and the orderings |
 | `writers_spec` | The paths that decide **not** to write: an unsaved buffer, a line edited since, a note that moved. Every refusal asserts the file is byte-for-byte unchanged |
 | `tasklist_spec` | The task list buffer end to end, pressing the keys rather than calling the functions, so a mapping that failed to attach cannot pass |
+| `references_spec` | A link told from a mention, the context a line comes with, and the fold keys pressed for real: `zj` in, `zk` out, a fold closed inside drawn closed under the note. Linking a mention asserts the line changed since, or a note with unsaved changes, is left byte-for-byte alone |
 | `health_spec` | `:checkhealth` in the states worth reporting — no notes directory, a missing template, nowhere to capture to |
 
 `writers_spec` is the one that earns its keep. Everything else fails loudly; that

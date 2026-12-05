@@ -22,6 +22,12 @@ cmd("FzfKastenGotoLink", function() require('fzfkasten').goto_link() end, { desc
 cmd("FzfKastenYankLink", function() require('fzfkasten').yank_link() end, { desc = "Fzfkasten: Yank a link to the line under the cursor, minting its ^id" })
 cmd("FzfKastenYankEmbed", function(o) require('fzfkasten').yank_embed(o.line1, o.line2) end, { range = true, desc = "Fzfkasten: Yank an embed (![[note#^id]]) of this line, or of the selected lines, minting the ^ids" })
 cmd("FzfKastenShowBacklinks", function() require('fzfkasten').show_backlinks() end, { desc = "Fzfkasten: Show Backlinks" })
+cmd("FzfKastenReferences", function()
+	if not require('fzfkasten').references() then
+		vim.notify("[Fzfkasten] Nothing refers to this note", vim.log.levels.INFO)
+	end
+end, { desc = "Fzfkasten: Go down into the lines that refer to this note (as zj below its last fold)" })
+cmd("FzfKastenReferencesToggle", function() require('fzfkasten').references_toggle() end, { desc = "Fzfkasten: Fold or unfold the references under the notes" })
 cmd("FzfKastenLinkTree", function(o)
 	require('fzfkasten').link_tree(tonumber(o.args))
 end, { nargs = "?", desc = "Fzfkasten: What this note is linked to, both ways, as a tree (optional depth)" })

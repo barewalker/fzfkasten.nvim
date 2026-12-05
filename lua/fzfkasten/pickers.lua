@@ -857,6 +857,11 @@ local function panel_items()
     end
     add("Recent notes", M.recent)
     add("Notes by tag", M.search_by_tag)
+    add("References of this note (zj below the last fold)", function()
+        if not require('fzfkasten.references').enter() then
+            vim.notify("[Fzfkasten] Nothing refers to this note", vim.log.levels.INFO)
+        end
+    end)
     add("Link tree of this note", function()
         require('fzfkasten.graph').link_tree(vim.api.nvim_buf_get_name(0))
     end)
