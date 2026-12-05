@@ -294,3 +294,71 @@ describe("yanking an embed", function()
         assert.are.equal("![[minutes#^aaaaaa..^" .. id .. "]]", vim.fn.getreg('"'))
     end)
 end)
+
+describe("opening an embed in a split", function()
+    before_each(function() setup() end)
+    after_each(function()
+        pcall(vim.cmd, "silent! only")
+        cleanup()
+    end)
+
+    -- Press the key the way a person would, and wait for the listing.
+    local function press(key)
+        vim.api.nvim_feedkeys(vim.keycode(key), "x", false)
+        vim.wait(2000, function() return #vim.api.nvim_list_wins() > 1 end)
+    end
+
+    it("opens the quoted lines of the other note under the note, as tall as the quote", function()
+        local minutes = note("minutes.md", { "# Minutes", "intro", "- budget ^aaaaaa", "  - agreed", "- next" })
+        vim.cmd("edit " .. note("daily.md", { "today", "![[minutes#^aaaaaa]]" }))
+        local daily_win = vim.api.nvim_get_current_win()
+        vim.api.nvim_win_set_cursor(0, { 2, 0 })
+        press("<C-w>f")
+        assert.are.same(2, #vim.api.nvim_list_wins())
+        assert.are_not.equal(daily_win, vim.api.nvim_get_current_win())
+        assert.are.same(minutes, vim.api.nvim_buf_get_name(0))
+        assert.are.same(3, vim.api.nvim_win_get_cursor(0)[1])
+        assert.are.same(3, vim.api.nvim_win_get_height(0))
+        -- The quoted lines are marked, and stop being marked when it closes.
+        local buf = vim.api.nvim_get_current_buf()
+        assert.are.same(1, #vim.api.nvim_buf_get_extmarks(buf, embed._test_focus, 0, -1, {}))
+        vim.cmd("close")
+        assert.are.same(0, #vim.api.nvim_buf_get_extmarks(buf, embed._test_focus, 0, -1, {}))
+    end)
+
+    it("is typed into the other note, and the quote follows", function()
+        note("minutes.md", { "- budget ^aaaaaa" })
+        vim.cmd("edit " .. note("daily.md", { "![[minutes#^aaaaaa]]" }))
+        local daily = vim.api.nvim_get_current_buf()
+        press("<C-w>f")
+        vim.api.nvim_buf_set_lines(0, 0, 1, false, { "- budget revised ^aaaaaa" })
+        embed.refresh()
+        local got
+        vim.wait(2000, function()
+            for _, m in ipairs(vim.api.nvim_buf_get_extmarks(daily, embed._test.ns, 0, -1, { details = true })) do
+                local virt = m[4].virt_lines[1]
+                got = ""
+                for i = 2, #virt do got = got .. virt[i][1] end
+            end
+            return got == "- budget revised"
+        end)
+        assert.are.same("- budget revised", got)
+    end)
+
+    it("opens a plain link to a line the same way", function()
+        local minutes = note("minutes.md", { "a", "b ^bbbbbb" })
+        vim.cmd("edit " .. note("daily.md", { "see [[minutes#^bbbbbb]] here" }))
+        vim.api.nvim_win_set_cursor(0, { 1, 8 })
+        press("<C-w>f")
+        assert.are.same(minutes, vim.api.nvim_buf_get_name(0))
+        assert.are.same(2, vim.api.nvim_win_get_cursor(0)[1])
+    end)
+
+    it("is Vim's own <C-w>f off a link", function()
+        local other = note("plain.txt", { "x" })
+        vim.cmd("edit " .. note("daily.md", { other }))
+        press("<C-w>f")
+        assert.are.same(2, #vim.api.nvim_list_wins())
+        assert.are.same(other, vim.api.nvim_buf_get_name(0))
+    end)
+end)

@@ -97,8 +97,16 @@ it where the lines should appear.
 `![[…]]` and nothing else. So there is no second copy to fall behind, a quoted
 `- [ ] … #todo` is not a second task in the task list, and a sync has no diff to
 carry. The price is that the cursor cannot enter them and a search does not find
-them — follow the link (`gf`) to get to the text itself — and that anything
-other than Neovim shows only the `![[…]]`.
+them, and that anything other than Neovim shows only the `![[…]]`.
+
+**`<C-w>f` opens the quote up.** It is Vim's "edit the file under the cursor in a
+split", read as a note: on an embed it opens the other note in a split under
+this one, as tall as the quote, at the quoted lines, with a bar beside them.
+There the cursor goes where it likes and what you type is typed into the other
+note — and the quote above follows as you type. Close the split as any other
+(`<C-w>q`, `:q`). On a plain link (`[[note#^id]]`, `[[note#Heading]]`) it opens
+the note at that place, the way `gf` would but beside this one; anywhere else it
+is Vim's own `<C-w>f`. `embed.split_key` names another key, or `false` for none.
 
 **They follow the other note.** A note open in this Neovim is read from its
 buffer, so the quote changes as you type there, before you save. A note that is
@@ -118,6 +126,7 @@ embed = {
   max_lines = 20,   -- 0 shows everything
   highlight = true, -- colour the quote as markdown
   watch = true,     -- follow changes made outside Neovim
+  split_key = "<C-w>f", -- open a link or embed in a split; false for none
 },
 ```
 
