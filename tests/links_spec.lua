@@ -189,6 +189,14 @@ describe("collect_backlinks", function()
         assert.are.same({ "from.md" }, sources(target))
     end)
 
+    -- In a markdown table the pipe has to be escaped; the backslash is not
+    -- part of the name, and such links used to point at nothing.
+    it("finds a link in a table, its pipe escaped", function()
+        local target = note("note.md", { "# 本体" })
+        note("from.md", { "| day | [[note\\|別名]] |" })
+        assert.are.same({ "from.md" }, sources(target))
+    end)
+
     it("finds a link with both an anchor and an alias", function()
         local target = note("note.md", { "# 本体" })
         note("from.md", { "see [[note#見出し|別名]]" })

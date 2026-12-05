@@ -167,6 +167,13 @@ describe("retarget", function()
         assert.are.equal("[[new|呼び名]]", t.retarget("old|呼び名", "old", "new"))
         assert.are.equal("[[new#見出し|呼び名]]", t.retarget("old#見出し|呼び名", "old", "new"))
     end)
+
+    -- Inside a markdown table the pipe is written `\|`; a bare `|` written
+    -- back would split the cell and break the table.
+    it("keeps the pipe escaped as a table needs it", function()
+        assert.are.equal("[[new\\|呼び名]]", t.retarget("old\\|呼び名", "old", "new"))
+        assert.are.equal("[[new#見出し\\|呼び名]]", t.retarget("old#見出し\\|呼び名", "old", "new"))
+    end)
 end)
 
 describe("rename_note: anchors", function()
