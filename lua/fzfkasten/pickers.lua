@@ -1300,6 +1300,126 @@ function M.yank_block_link()
     vim.notify("[Fzfkasten] Yanked " .. link)
 end
 
+--- The `^id` of line `lnum` of the note at `path`, minted into it when the line
+--- has none -- from wherever you are, not only from the note itself.
+---
+--- A note loaded here is changed through its buffer, so unsaved edits in it are
+--- kept, and written when it had none (the id is then on disk with the link
+--- that needs it). Otherwise the file is rewritten, but only when the line
+--- still says `expect`, what the picker showed: an id written to a line you
+--- have not seen is a link to the wrong thing.
+--- @param path string
+--- @param lnum integer
+--- @param expect string|nil the line as it was shown
+--- @return string|nil id, string line the line, or why there is no id
+function M.id_in_note(path, lnum, expect)
+    local bufnr = vim.fn.bufnr(path)
+    if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
+        local line = vim.api.nvim_buf_get_lines(bufnr, lnum - 1, lnum, false)[1]
+        if not line or vim.trim(line) == "" then
+            return nil, "That line is not there any more."
+        end
+        local id = utils.block_id(line)
+        if id then
+            return id, line
+        end
+        if not vim.bo[bufnr].modifiable or vim.bo[bufnr].readonly then
+            return nil, "That note cannot be written to, so no id can be minted."
+        end
+        local was_modified = vim.bo[bufnr].modified
+        id = utils.new_block_id(utils.block_ids(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)))
+        vim.api.nvim_buf_set_lines(bufnr, lnum - 1, lnum, false, { utils.with_block_id(line, id) })
+        if not was_modified then
+            vim.api.nvim_buf_call(bufnr, function() vim.cmd("silent noautocmd write") end)
+        end
+        return id, line
+    end
+
+    local ok, lines = pcall(vim.fn.readfile, path)
+    local line = ok and lines[lnum] or nil
+    if not line then
+        return nil, "That line is not there any more."
+    end
+    if expect and line ~= expect then
+        return nil, "That line has changed since it was listed; nothing written."
+    end
+    local id = utils.block_id(line)
+    if id then
+        return id, line
+    end
+    id = utils.new_block_id(utils.block_ids(lines))
+    lines[lnum] = utils.with_block_id(line, id)
+    vim.fn.writefile(lines, path)
+    return id, line
+end
+
+--- The link (or with `embed`, the embed) to line `lnum` of the note at
+--- `path`, minting the line's id. nil and why when there is none to make.
+--- @return string|nil text, string|nil why
+function M.line_link(path, lnum, shown, embed)
+    path = vim.fs.normalize(path)
+    local id, line = M.id_in_note(path, lnum, shown)
+    if not id then
+        return nil, line
+    end
+    local target = get_note_name(path) .. "#^" .. id
+    if not embed and (config.options.block_id or {}).alias then
+        local alias = link_alias(line)
+        if alias ~= "" then
+            target = target .. "|" .. alias
+        end
+    end
+    return (embed and "!" or "") .. "[[" .. target .. "]]"
+end
+
+--- Pick a line anywhere in the collection and put a link to it at the cursor,
+--- `[[note#^id]]`, minting the line's id on the way -- the other direction from
+--- `yank_block_link`, for when you are writing the note that refers rather
+--- than reading the one referred to. `<alt-e>` puts an embed, `![[note#^id]]`,
+--- instead.
+--- @param filter string|nil an rg regex (from the romaji prompt) to list only matching lines
+function M.insert_line_link(filter)
+    local win = vim.api.nvim_get_current_win()
+
+    local function put(selected, embed)
+        if not selected or #selected == 0 then return end
+        local entry = fzf.path.entry_to_file(selected[1], { cwd = config.options.home })
+        if not entry.path or not entry.line then return end
+        -- What the picker showed, to check the file still says it: the text
+        -- after "path:line:col:", which is how rg's lines are listed.
+        local plain = selected[1]:gsub("\27%[[%d;]*m", "")
+        local shown = plain:match("^.-:%d+:%d+:(.*)$")
+        local text, why = M.line_link(vim.fn.fnamemodify(entry.path, ":p"), entry.line, shown, embed)
+        if not text then
+            return vim.notify("[Fzfkasten] " .. why, vim.log.levels.WARN)
+        end
+        if vim.api.nvim_win_is_valid(win) then
+            vim.api.nvim_set_current_win(win)
+        end
+        vim.api.nvim_put({ text }, "c", true, true)
+    end
+
+    local hint = "<alt-e> embed"
+    local romaji_hint = romaji.header_hint("")
+    if romaji_hint and romaji_hint ~= "" then
+        hint = hint .. " · " .. romaji_hint
+    end
+    fzf.grep(vim.tbl_deep_extend("force", config.options.fzf, {
+        -- Every line with something on it; fzf narrows them as you type.
+        search = filter or [[\S]],
+        no_esc = true,
+        cwd = config.options.home,
+        prompt = romaji.prompt("Link to line", filter),
+        no_ignore = true,
+        fzf_opts = { ["--header"] = hint },
+        actions = {
+            ['default'] = function(s) put(s, false) end,
+            ['alt-e'] = function(s) put(s, true) end,
+            ['alt-/'] = romaji.grep_action(function(re) M.insert_line_link(re) end, filter),
+        },
+    }))
+end
+
 --- Yank an embed of lines `first` to `last` of this note: `![[note#^id]]` for
 --- one line, `![[note#^a..^b]]` for several, minting the ids the ends lack.
 --- Pasted into another note, it shows these lines there (see `embed.lua`).

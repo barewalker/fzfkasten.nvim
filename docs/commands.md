@@ -33,6 +33,8 @@ Fzfkasten provides several commands for managing your Zettelkasten notes:
 
 *   **`:FzfKastenYankEmbed`**: Yank an embed of the line the cursor is on, `![[note#^id]]`, or of the lines selected, `![[note#^a..^b]]`, minting the ids. Pasted into another note it shows those lines there, and keeps showing what they currently say. See [Embeds](links.md#embeds).
 
+*   **`:FzfKastenInsertLineLink`**: Pick a line anywhere in the collection and insert a link to it at the cursor, minting its `^id`; `<alt-e>` inserts an embed instead. Meant for `((` in insert mode. See [Line links](links.md#line-links).
+
 *   **`:FzfKastenYankLink`**: Yank a link to the line the cursor is on. It mints a `^id` at the end of that line if it carries none, writes it into the buffer, and puts `[[note#^id]]` in the yank registers — so you copy the link from the note that holds the task, and paste it into the note that refers to it. An id already on the line is reused, so yanking twice writes the same link twice rather than a second id.
 
     Following such a link (`:FzfKastenFollowLink`, or `gf`) puts the cursor on the line carrying that id, wherever it has moved to in the note and however it has been reworded since. This is for a task no heading identifies: a meeting note whose `## Other business` holds three unrelated tasks cannot be pointed into with `[[note#Other business]]`, because that anchor names all three.
