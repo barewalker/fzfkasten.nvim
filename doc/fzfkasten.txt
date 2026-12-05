@@ -257,6 +257,29 @@ COMMANDS
   Configure with embed = { enabled = true, max_lines = 20, highlight = true,
   watch = true }.
   Highlight groups: FzfkastenEmbed, FzfkastenEmbedBorder, FzfkastenEmbedMissing.
+- FzfKastenReferences: Go down into the references of this note. Every note
+  shows under its last line, as virtual lines, the lines in other notes that
+  link to it -- each with the heading and list items it sits under and what is
+  nested under it -- and then, folded, the lines that name it without a link.
+  Going down opens the same rows as a buffer in a split under the note, where
+  the cursor works: <CR>/gf opens the line a row stands for, L links the
+  mention (or the ones selected) by writing [[note]] into the note it is in
+  (u, or FzfKastenTaskUndo anywhere, puts it back: it is written on disk,
+  where Vim's undo cannot reach), q goes back. Each section and each note referring is a fold, and what is
+  folded there is what is drawn under the note.
+  With references.fold_keys (on by default) the fold keys reach them: zj below
+  the last fold of a note goes down into them, zk at their top comes back up,
+  and zM/zR in a note close and open them along with the note's own folds
+  (after doing whatever zM/zR did before).
+  Configure with references = { enabled = true, unlinked = true,
+  unlinked_min_length = 3, max_unlinked = 200, context_lines = 8,
+  highlight = true, height = 0.4, fold_keys = true,
+  ignore_dirs = { "templates" }, keys = { open = { "<CR>", "gf" },
+  link = "L", undo = "u", close = "q" }, labels = { ... } }.
+  Highlight groups: FzfkastenRefSection, FzfkastenRefNote, FzfkastenRefBorder,
+  FzfkastenRefContext, FzfkastenRefText, FzfkastenRefMention.
+- FzfKastenReferencesToggle: Fold or unfold the references under the notes in
+  one go, for a key of its own when zM/zR fold more than you want.
 - FzfKastenYankLink: Yank a link to the line the cursor is on. Mints a ^id at
   the end of that line if it carries none, writes it into the buffer, and puts
   [[note#^id]] in the yank registers -- so the note holding a task is where you

@@ -59,6 +59,14 @@ local function remember(path, lineno, before, after, added, also)
     })
 end
 
+--- Put a rewrite of lines in a note on the undo history, so that
+--- `:FzfKastenTaskUndo` puts it back like a task edit. For other writers that
+--- change a note on disk, where Vim's `u` cannot reach: linking a mention from
+--- the references is one. `also` as in `remember`.
+function M.remember(path, lineno, before, after, also)
+    remember(path, lineno, before, after, nil, also)
+end
+
 -- A note on disk changed under whatever is showing it. Every writer below ends
 -- here, so the task list buffer redraws no matter where the write came from --
 -- the list's own keys, the picker, `:FzfKastenTaskAdd` from the note you were
