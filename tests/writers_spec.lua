@@ -436,3 +436,105 @@ describe("toggle in a buffer", function()
         assert.are.same({ "- [ ] alpha", "- [ ] beta" }, buffer())
     end)
 end)
+
+-- Moving a task to the capture note writes two files, so the two things worth
+-- pinning down are that nothing is lost between them and that one undo puts
+-- both back.
+describe("move_at", function()
+    after_each(cleanup)
+
+    local DAILY = {
+        "# 2026-12-05",
+        "- [ ] send the quote",
+        "  - [ ] ask for the numbers",
+        "- lunch",
+    }
+
+    it("moves a task and its steps to the capture note, leaving a link", function()
+        setup()
+        note("daily/2026-12-05.md", DAILY)
+        note("tasks/active.md", { "- [ ] alpha #todo" })
+        assert.is_true(tasks.move_at(path("daily/2026-12-05.md"), 2))
+
+        local active = read("tasks/active.md")
+        local id = active[2]:match("^%- %[ %] send the quote #todo %^(%w+)$")
+        assert.is_truthy(id)
+        assert.are.equal("  - [ ] ask for the numbers", active[3])
+        assert.are.same({
+            "# 2026-12-05",
+            "- [[active#^" .. id .. "|send the quote]]",
+            "- lunch",
+        }, read("daily/2026-12-05.md"))
+    end)
+
+    it("is put back in both notes by one undo", function()
+        setup()
+        note("daily/2026-12-05.md", DAILY)
+        note("tasks/active.md", { "- [ ] alpha #todo" })
+        assert.is_true(tasks.move_at(path("daily/2026-12-05.md"), 2))
+        assert.are.equal(1, tasks._test.history_size())
+
+        assert.is_true(tasks.undo())
+        assert.are.same(DAILY, read("daily/2026-12-05.md"))
+        assert.are.same({ "- [ ] alpha #todo" }, read("tasks/active.md"))
+        assert.are.equal(0, tasks._test.history_size())
+    end)
+
+    it("creates the capture note when there is none", function()
+        setup({ tasks = { move_leaves = false } })
+        note("daily/2026-12-05.md", DAILY)
+        assert.is_true(tasks.move_at(path("daily/2026-12-05.md"), 2))
+        assert.are.same({ "- [ ] send the quote #todo", "  - [ ] ask for the numbers" },
+            read("tasks/active.md"))
+        assert.are.same({ "# 2026-12-05", "- lunch" }, read("daily/2026-12-05.md"))
+
+        assert.is_true(tasks.undo())
+        assert.are.same(DAILY, read("daily/2026-12-05.md"))
+    end)
+
+    it("leaves both notes alone when the undo finds either edited since", function()
+        setup()
+        note("daily/2026-12-05.md", DAILY)
+        note("tasks/active.md", {})
+        assert.is_true(tasks.move_at(path("daily/2026-12-05.md"), 2))
+        local active = read("tasks/active.md")
+        active[1] = active[1] .. " reworded"
+        vim.fn.writefile(active, path("tasks/active.md"))
+        local daily = read("daily/2026-12-05.md")
+
+        assert.is_false(tasks.undo())
+        assert.are.same(active, read("tasks/active.md"))
+        assert.are.same(daily, read("daily/2026-12-05.md"))
+    end)
+
+    it("refuses a task already in the capture note, a done one, and unsaved notes", function()
+        setup()
+        note("tasks/active.md", { "- [ ] alpha #todo" })
+        note("n.md", { "- [x] done", "- [ ] open" })
+        local active, n = read("tasks/active.md"), read("n.md")
+
+        assert.is_false(tasks.move_at(path("tasks/active.md"), 1))
+        assert.is_false(tasks.move_at(path("n.md"), 1))
+        open_unsaved("tasks/active.md")
+        assert.is_false(tasks.move_at(path("n.md"), 2))
+
+        assert.are.same(active, read("tasks/active.md"))
+        assert.are.same(n, read("n.md"))
+    end)
+
+    -- From the note being written, which is rarely saved at that moment: the
+    -- command saves it rather than refusing nearly every time it is wanted.
+    it("saves the note it is called from, then moves", function()
+        setup()
+        note("n.md", { "- [ ] open" })
+        note("tasks/active.md", {})
+        vim.cmd("edit " .. path("n.md"))
+        vim.api.nvim_buf_set_lines(0, 1, 1, false, { "typed, not saved" })
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+        assert.is_true(tasks.move())
+        assert.are.equal("typed, not saved", read("n.md")[2])
+        assert.is_truthy(read("n.md")[1]:match("^%- %[%[active#%^%w+|open%]%]$"))
+        assert.are.same(read("n.md"), vim.api.nvim_buf_get_lines(0, 0, -1, false))
+    end)
+end)

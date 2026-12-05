@@ -193,6 +193,94 @@ describe("toggle_lines", function()
     end)
 end)
 
+describe("move_block", function()
+    before_each(function() setup({ tasks = { require_tag = "todo" } }) end)
+
+    local function move(src, lineno, dst, opts)
+        return t.move_block(src, lineno, dst or {}, vim.tbl_extend("force",
+            { tag = "todo", leave = "link", name = "active" }, opts or {}))
+    end
+
+    it("takes the task and what is nested under it, out to the margin", function()
+        local out = move({
+            "# Monday",
+            "- meeting",
+            "  - [ ] send the quote ^abc123",
+            "    - [ ] ask for the numbers",
+            "",
+            "    a note about it",
+            "  - something else",
+        }, 3, { "- [ ] old #todo" })
+        assert.are.same({
+            "- [ ] old #todo",
+            "- [ ] send the quote #todo ^abc123",
+            "  - [ ] ask for the numbers",
+            "",
+            "  a note about it",
+        }, out.dst)
+        assert.are.same({
+            "# Monday",
+            "- meeting",
+            "  - [[active#^abc123|send the quote]]",
+            "  - something else",
+        }, out.src)
+        assert.are.equal(2, out.dst_lineno)
+        assert.are.equal(4, #out.removed)
+    end)
+
+    it("mints an id for the link to point at, and labels the link without tags", function()
+        local out = move({ "- [ ] (A) call [[tanaka]] #todo #work due:2026-12-10" }, 1)
+        local id = out.dst[1]:match(" %^(%w+)$")
+        assert.is_truthy(id)
+        assert.are.equal("- [ ] (A) call [[tanaka]] #todo #work due:2026-12-10 ^" .. id, out.dst[1])
+        assert.are.equal("- [[active#^" .. id .. "|call tanaka due:2026-12-10]]", out.src[1])
+    end)
+
+    it("leaves an embed, or nothing, when asked", function()
+        local out = move({ "* [ ] alpha ^abc123", "tail" }, 1, {}, { leave = "embed" })
+        assert.are.same({ "* ![[active#^abc123]]", "tail" }, out.src)
+
+        out = move({ "- [ ] alpha", "tail" }, 1, {}, { leave = false })
+        assert.are.same({ "tail" }, out.src)
+        -- No link to point at it, so no id is minted for one.
+        assert.are.same({ "- [ ] alpha #todo" }, out.dst)
+        assert.is_nil(out.left)
+    end)
+
+    it("gives the task a new id when its own is taken where it lands", function()
+        local out = move({ "- [ ] alpha ^abc123" }, 1, { "- [ ] other #todo ^abc123" })
+        local id = out.dst[2]:match(" %^(%w+)$")
+        assert.are_not.equal("abc123", id)
+        assert.are.equal("- [[active#^" .. id .. "|alpha]]", out.src[1])
+    end)
+
+    it("takes a fence under the task whole, however it is indented", function()
+        local src = {
+            "- [ ] alpha",
+            "  ```sh",
+            "make test",
+            "  ```",
+            "  - [ ] after the fence",
+            "- [ ] beta",
+        }
+        assert.are.equal(5, t.block_last(src, 1))
+    end)
+
+    it("stops short of a fence that never closes", function()
+        local src = { "- [ ] alpha", "  - [ ] one", "  ```", "- [ ] beta", "the rest" }
+        assert.are.equal(2, t.block_last(src, 1))
+    end)
+
+    it("refuses what is not an open task", function()
+        local out, why = move({ "prose" }, 1)
+        assert.is_nil(out)
+        assert.are.equal("no checkbox", why)
+        out, why = move({ "- [x] done" }, 1)
+        assert.is_nil(out)
+        assert.are.equal("not open", why)
+    end)
+end)
+
 describe("cancel_line", function()
     before_each(function() setup() end)
 

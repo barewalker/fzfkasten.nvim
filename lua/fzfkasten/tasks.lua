@@ -46,13 +46,17 @@ local HISTORY_MAX = 50
 -- `also` lists further lines of the same note rewritten by the same key --
 -- `{ { lineno, before, after }, ... }`, the steps completed along with their
 -- parent -- so that one undo puts back all of what one key did.
-local function remember(path, lineno, before, after, added, also)
-    table.insert(history, {
-        path = path, lineno = lineno, before = before, after = after, added = added, also = also,
-    })
+local function push(entry)
+    table.insert(history, entry)
     if #history > HISTORY_MAX then
         table.remove(history, 1)
     end
+end
+
+local function remember(path, lineno, before, after, added, also)
+    push({
+        path = path, lineno = lineno, before = before, after = after, added = added, also = also,
+    })
 end
 
 -- A note on disk changed under whatever is showing it. Every writer below ends
@@ -1845,10 +1849,16 @@ function M.tag(opts)
     vim.api.nvim_buf_set_lines(0, line1 - 1, line2, false, lines)
 end
 
+-- Defined with the move itself, further down.
+local undo_move
+
 --- Put back the last task line the picker changed on disk -- the last
 --- `<ctrl-x>`, `<ctrl-d>`, `<ctrl-t>` or `<alt-a>`. Repeat to walk back through
 --- them. A rewrite is restored to its old text; a capture (`<alt-a>`, which
 --- added a line rather than rewriting one) is undone by deleting that line.
+---
+--- A move (`M.move_at`) is undone whole: the task goes back to the note it
+--- came from and out of the one it went to.
 ---
 --- This is not Vim's undo and does not touch it: those keys write the note
 --- itself, often without it being open, which is exactly where `u` cannot
@@ -1860,6 +1870,9 @@ function M.undo()
     if not last then
         vim.notify("[Fzfkasten] Nothing to undo.", vim.log.levels.INFO)
         return false
+    end
+    if last.kind == "move" then
+        return undo_move(last)
     end
 
     local bufnr = vim.fn.bufnr(last.path)
@@ -1976,6 +1989,315 @@ function M.mint_ids(opts)
     vim.notify(("[Fzfkasten] %d id%s minted."):format(minted, minted == 1 and "" or "s"),
         minted > 0 and vim.log.levels.INFO or vim.log.levels.WARN)
     return minted
+end
+
+-- The last line of the block that starts on `lineno`: the line itself and
+-- everything under it indented further -- steps, notes, a fenced example.
+--
+-- Not `nested_under`, which answers for the task scan and so leaves fenced
+-- lines out. What moves with a task is everything written under it, and a
+-- fence opened inside the block belongs to it down to its closing line,
+-- however that is indented. A fence that never closes is left where it is
+-- rather than taken as far as the end of the note.
+local function block_last(lines, lineno)
+    local indent = indent_width(lines[lineno])
+    local last, fence, before_fence = lineno, nil, nil
+    for i = lineno + 1, #lines do
+        local line = lines[i]
+        if fence then
+            last = i
+            if line:match("^%s*" .. fence) then
+                fence = nil
+            end
+        elseif line:match("%S") then
+            if indent_width(line) <= indent then
+                break
+            end
+            fence = line:match("^%s*(```)") or line:match("^%s*(~~~)")
+            if fence then
+                before_fence = last
+            end
+            last = i
+        end
+    end
+    return fence and before_fence or last
+end
+
+-- What a link left behind is labelled with: the task's words, without the
+-- tags, the priority and the brackets that would end the link early.
+local function link_label(line)
+    local cb = split_checkbox(line)
+    local text = parse_task_text(vim.trim(cb and cb.rest or line), config.options.tasks)
+    text = (" " .. text):gsub("%s#%S+", ""):gsub("[%[%]|]", "")
+    return vim.trim((text:gsub("%s+", " ")))
+end
+
+-- Move the open task on `lineno` of `src`, with everything nested under it,
+-- to the end of `dst`. Pure: returns what to write, or nil plus a reason.
+--
+-- The block is brought out to the margin, since it is a top-level task where
+-- it lands, and `opts.tag` is put on its first line -- moving a task to the
+-- standing list is deciding to do it, which is what the tag says.
+--
+-- `opts.leave` is what stays where the task was: "link" (a bullet linking to
+-- the task, labelled with its words, so the note still says what was noted
+-- that day), "embed" (`![[...]]`, which shows the task as it is now) or false
+-- (nothing). A link needs something to point at, so the task is given a `^id`
+-- when it has none -- and a new one when its own is already used in `dst`.
+-- @param opts table `{ tag = string|nil, leave = "link"|"embed"|false, name = string }`
+-- @return table|nil `{ src, dst, removed, left, added, dst_lineno }`
+local function move_block(src, lineno, dst, opts)
+    local o = config.options.tasks
+    local head = src[lineno]
+    local cb = head and split_checkbox(head)
+    if not cb then
+        return nil, "no checkbox"
+    elseif cb.mark ~= o.marks.open then
+        return nil, "not open"
+    end
+
+    local last = block_last(src, lineno)
+    local prefix = head:match("^[ \t]*")
+    local removed, block = {}, {}
+    for i = lineno, last do
+        local line = src[i]
+        removed[#removed + 1] = line
+        if line:sub(1, #prefix) == prefix then
+            line = line:sub(#prefix + 1)
+        else
+            line = line:gsub("^[ \t]+", "")
+        end
+        block[#block + 1] = line
+    end
+    if opts.tag then
+        block[1] = tag_line(block[1], opts.tag) or block[1]
+    end
+
+    local leave = opts.leave or false
+    local id = utils.block_id(block[1])
+    local taken = utils.block_ids(dst)
+    if (id and taken[id]) or (not id and leave) then
+        for other in pairs(utils.block_ids(src)) do
+            taken[other] = true
+        end
+        id = utils.new_block_id(taken)
+        block[1] = utils.with_block_id(block[1], id)
+    end
+
+    local left
+    if leave then
+        local bullet = prefix .. (head:match("^%s*([-*])") or "-") .. " "
+        local target = opts.name .. "#^" .. id
+        if leave == "embed" then
+            left = bullet .. "![[" .. target .. "]]"
+        else
+            local label = link_label(block[1])
+            left = bullet .. "[[" .. target .. (label ~= "" and ("|" .. label) or "") .. "]]"
+        end
+    end
+
+    local new_src = {}
+    for i = 1, lineno - 1 do new_src[#new_src + 1] = src[i] end
+    if left then new_src[#new_src + 1] = left end
+    for i = last + 1, #src do new_src[#new_src + 1] = src[i] end
+
+    local new_dst = vim.list_extend({}, dst)
+    vim.list_extend(new_dst, block)
+    return {
+        src = new_src, dst = new_dst,
+        removed = removed, left = left, added = block, dst_lineno = #dst + 1,
+    }
+end
+
+-- The buffer holding `path`, when it is loaded, or nil.
+local function loaded(path)
+    local bufnr = vim.fn.bufnr(path)
+    return bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) and bufnr or nil
+end
+
+local function unsaved(path)
+    local bufnr = loaded(path)
+    if bufnr and vim.bo[bufnr].modified then
+        vim.notify("[Fzfkasten] Buffer has unsaved changes: " .. path, vim.log.levels.WARN)
+        return true
+    end
+    return false
+end
+
+local function reload(path)
+    local bufnr = loaded(path)
+    if bufnr then
+        vim.schedule(function()
+            pcall(vim.cmd, "checktime " .. bufnr)
+        end)
+    end
+end
+
+--- Move the open task on a line of a note, with the steps and notes nested
+--- under it, to the capture note (`tasks.capture_note`, or the first
+--- `tasks.always` entry), tagging it with `require_tag` on the way.
+---
+--- For a task written where it came up -- a daily note, the minutes of a
+--- meeting -- that should live on the standing list from here on: there it is
+--- scanned whatever `since_days` says, and it is in the one place the list is
+--- kept. `tasks.move_leaves` decides what stays behind: a link to the task
+--- (the default), an embed of it, or nothing.
+---
+--- Writes both notes on disk, so it is `M.undo` that puts the task back, in
+--- one go, not Vim's `u`. Refuses when either note has unsaved changes.
+--- @param path string absolute path to the note the task is in
+--- @param lineno number 1-indexed line holding the checkbox
+--- @return boolean true when the task was moved
+function M.move_at(path, lineno)
+    if type(lineno) ~= "number" or lineno < 1 or vim.fn.filereadable(path) == 0 then
+        return false
+    end
+    local o = config.options.tasks
+    local dst_path, rel = capture_target()
+    if not dst_path then
+        vim.notify(
+            "[Fzfkasten] No capture note set. Point tasks.capture_note (or the "
+            .. "first tasks.always entry) at the note tasks are moved to.",
+            vim.log.levels.WARN
+        )
+        return false
+    end
+    path, dst_path = vim.fs.normalize(path), vim.fs.normalize(dst_path)
+    if path == dst_path then
+        vim.notify("[Fzfkasten] That task is already in " .. rel .. ".", vim.log.levels.INFO)
+        return false
+    end
+    if unsaved(path) or unsaved(dst_path) then
+        return false
+    end
+
+    local ok, src = pcall(vim.fn.readfile, path)
+    if not ok then
+        return false
+    end
+    local dst = {}
+    if vim.fn.filereadable(dst_path) == 1 then
+        local read_ok, read = pcall(vim.fn.readfile, dst_path)
+        if not read_ok then
+            vim.notify("[Fzfkasten] Couldn't read capture note: " .. dst_path, vim.log.levels.WARN)
+            return false
+        end
+        dst = read
+    else
+        local dir = vim.fn.fnamemodify(dst_path, ":h")
+        if vim.fn.isdirectory(dir) == 0 then
+            vim.fn.mkdir(dir, "p")
+        end
+    end
+
+    local leave = o.move_leaves
+    if leave ~= "embed" and leave ~= false then
+        leave = "link"
+    end
+    local out, why = move_block(src, lineno, dst, {
+        tag = o.require_tag, leave = leave, name = utils.note_name(dst_path),
+    })
+    if not out then
+        vim.notify(
+            why == "not open"
+                and "[Fzfkasten] That task isn't open; only something still to do is moved."
+                or "[Fzfkasten] No checkbox on that line.",
+            vim.log.levels.WARN
+        )
+        return false
+    end
+
+    -- The destination first: if the second write fails, the task is in both
+    -- notes rather than in neither.
+    vim.fn.writefile(out.dst, dst_path)
+    vim.fn.writefile(out.src, path)
+    push({
+        kind = "move", path = path, lineno = lineno, removed = out.removed, left = out.left,
+        dst = dst_path, dst_lineno = out.dst_lineno, added = out.added,
+    })
+    reload(path)
+    reload(dst_path)
+    changed()
+    local steps = #out.added - 1
+    vim.notify(("[Fzfkasten] Moved to %s%s."):format(rel,
+        steps > 0 and (" with the %d line%s under it"):format(steps, steps == 1 and "" or "s") or ""))
+    return true
+end
+
+--- Move the task on the current line to the capture note; see `M.move_at`.
+---
+--- The note is saved first when it has unsaved changes. Unlike the other
+--- current-line editors this one cannot stay inside the buffer -- the task
+--- has to arrive in another file -- and a move that left the two halves to be
+--- undone separately, one by `u` and one not, would be worse than a save.
+--- @return boolean true when the task was moved
+function M.move()
+    if not buffer_writable() then return false end
+    local path = vim.api.nvim_buf_get_name(0)
+    if path == "" then
+        vim.notify("[Fzfkasten] This buffer is not a note on disk.", vim.log.levels.WARN)
+        return false
+    end
+    if vim.bo.modified then
+        local ok, err = pcall(vim.cmd, "silent update")
+        if not ok then
+            vim.notify("[Fzfkasten] Couldn't save this note: " .. tostring(err), vim.log.levels.WARN)
+            return false
+        end
+    end
+    local moved = M.move_at(path, vim.api.nvim_win_get_cursor(0)[1])
+    if moved then
+        -- Now rather than when the loop gets to it: the next key is pressed
+        -- on this buffer, and it should not still show the task.
+        pcall(vim.cmd, "checktime " .. vim.api.nvim_get_current_buf())
+    end
+    return moved
+end
+
+-- Undo a move: take the block back out of the note it went to, and put the
+-- lines it was made from back where they were. Refused, and forgotten, when
+-- either end has been edited since.
+undo_move = function(last)
+    if unsaved(last.path) or unsaved(last.dst) then
+        return false
+    end
+    local ok_src, src = pcall(vim.fn.readfile, last.path)
+    local ok_dst, dst = pcall(vim.fn.readfile, last.dst)
+    local intact = ok_src and ok_dst
+    if intact then
+        for i, line in ipairs(last.added) do
+            intact = intact and dst[last.dst_lineno + i - 1] == line
+        end
+        if last.left then
+            intact = intact and src[last.lineno] == last.left
+        else
+            intact = intact and #src >= last.lineno - 1
+        end
+    end
+    table.remove(history)
+    if not intact then
+        vim.notify("[Fzfkasten] Those notes have changed since the move; left as they are.",
+            vim.log.levels.WARN)
+        return false
+    end
+
+    for _ = 1, #last.added do
+        table.remove(dst, last.dst_lineno)
+    end
+    if last.left then
+        table.remove(src, last.lineno)
+    end
+    for i, line in ipairs(last.removed) do
+        table.insert(src, last.lineno + i - 1, line)
+    end
+    -- The source first, for the reason `move_at` writes the other way round:
+    -- a failure in between leaves the task in both notes.
+    vim.fn.writefile(src, last.path)
+    vim.fn.writefile(dst, last.dst)
+    reload(last.path)
+    reload(last.dst)
+    changed()
+    return true
 end
 
 function M.add(text, due)
@@ -2478,6 +2800,8 @@ M._test = {
     split_checkbox = split_checkbox,
     toggle_line = toggle_line,
     toggle_lines = toggle_lines,
+    move_block = move_block,
+    block_last = block_last,
     cancel_line = cancel_line,
     tag_line = tag_line,
     new_task_line = new_task_line,

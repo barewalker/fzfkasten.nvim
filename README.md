@@ -347,6 +347,7 @@ Fzfkasten provides several commands for managing your Zettelkasten notes:
 
 *   **`:FzfKastenTaskInbox`**: Lists the checkboxes that `tasks.require_tag` leaves out, so you can triage them. See [Tasks](#tasks).
 
+*   **`:FzfKastenTaskMove`**: Moves the open task on the current line, with everything nested under it, to the capture note, leaving a link behind. See [Moving a task to the standing list](#moving-a-task-to-the-standing-list).
 *   **`:FzfKastenTaskTag`**: Tags the current line as a task, turning prose or a bare bullet into a checkbox on the way. Takes a range, so a visual selection is tagged in one go. See [Tasks](#tasks).
 
 *   **`:FzfKastenTaskCancel`**: Drops the task on the current line — out of the lists, still in the note — or reopens it if it is already dropped. See [Tasks](#tasks).
@@ -929,6 +930,7 @@ C             ▸ tidy the release notes  [1/4]              tasks/active.md:40
 | `x` | Tick it off |
 | `X` | Drop it, keeping the line |
 | `m` | Mark it: add `require_tag` — promotes an inbox entry — and, under `block_id.on_tag`, mint its `^id` |
+| `M` | Move it, and what is nested under it, to the capture note — see [Moving a task to the standing list](#moving-a-task-to-the-standing-list) |
 | `c` | Capture a new task |
 | `s` | Schedule it: ask for a due date (an empty answer clears it) |
 | `u` | Put back the last line an action rewrote |
@@ -947,7 +949,7 @@ C             ▸ tidy the release notes  [1/4]              tasks/active.md:40
 | `<c-f>` / `<c-b>` | Scroll the preview a page |
 | `<c-e>` / `<c-y>` | Scroll the preview a line |
 
-Everything else is Vim's, untouched: `j`, `k`, `gg`, `G`, `/`, `n`, `{`, `}`, `<c-d>`, `<c-u>`. No modifier is needed for anything, which is the point. The letters name what they do — **c**apture, **x** tick, **X** cancel, **m**ark, **s**chedule, **u**ndo, **o**rder — so the same letters can follow your prefix in a note (`<leader>kc` → `:FzfKastenTaskAdd`, `<leader>kx` → `:FzfKastenTaskToggle`, `<leader>kX` → `:FzfKastenTaskCancel`, `<leader>km` → `:FzfKastenTaskTag`, `<leader>ks` → `:FzfKastenTaskDue`) and a key means one thing in both places.
+Everything else is Vim's, untouched: `j`, `k`, `gg`, `G`, `/`, `n`, `{`, `}`, `<c-d>`, `<c-u>`. No modifier is needed for anything, which is the point. The letters name what they do — **c**apture, **x** tick, **X** cancel, **m**ark, **M**ove, **s**chedule, **u**ndo, **o**rder — so the same letters can follow your prefix in a note (`<leader>kc` → `:FzfKastenTaskAdd`, `<leader>kx` → `:FzfKastenTaskToggle`, `<leader>kX` → `:FzfKastenTaskCancel`, `<leader>km` → `:FzfKastenTaskTag`, `<leader>kM` → `:FzfKastenTaskMove`, `<leader>ks` → `:FzfKastenTaskDue`) and a key means one thing in both places.
 
 `s` asks for the due date and takes what `:FzfKastenTaskDue` takes (`fri`, `+3d`, `2026-07-25`); the command itself works on the row under the cursor too. Either way it writes the note that row came from, and `u` puts it back like any other action.
 
@@ -995,7 +997,7 @@ tasks = {
     -- Every key is configurable, the preview's included. Each entry is a key,
     -- a list of keys (all bound to that action), or false to leave it to Vim.
     keys = {
-      done = "x", cancel = "X", add = "c", tag = "m", due = "s", sort = "o",
+      done = "x", cancel = "X", add = "c", tag = "m", move = "M", due = "s", sort = "o",
       filter_tag = "T", filter_due = "D", closed = "z", group = "=",
       preview = "p", preview_toggle = "P",
       preview_back = { "<Esc>", "<C-q>" },   -- pressed inside the preview window
@@ -1241,6 +1243,7 @@ tasks = {
   -- Skip notes older than N days; nil scans everything.
   since_days = nil,
   always = {},  -- notes always scanned regardless of `since_days`
+  move_leaves = "link",  -- what :FzfKastenTaskMove leaves behind: "link", "embed" or false
   capture_note = nil,  -- where :FzfKastenTaskAdd appends; nil = first `always` entry
   date_keys = { "date", "created" },  -- frontmatter keys holding a note's date
   date = nil,  -- function(path, lines, frontmatter) -> "YYYY-MM-DD"|nil
@@ -1342,6 +1345,24 @@ It leaves the task list the same way a completed one does, and the same command 
 The strikethrough is decoration, and the mark is the state — `marks.cancelled` alone decides, and if a stray `~~` disagrees the mark wins. It is there because `[-]` is not a checkbox to GitHub or a phone's markdown viewer, which show it as literal text; struck-through text still reads as dropped wherever the note is read, which matters when the notes are synced and read outside Neovim. Set `cancel_strike = false` for the mark alone — `false` rather than `nil`, for the reason described under [Redefining the syntax](#redefining-the-syntax).
 
 Note where the wrap sits: **inside the priority, outside the stamp.** `patterns.priority` is anchored to the start of the task's text, so `~~(A) redraw~~` would hide the `(A)` for as long as the task stayed cancelled — and the cancelling is not itself cancelled, so the stamp stays out of the strike too.
+
+### Moving a task to the standing list
+
+A task gets written where it comes up — in the daily note, in the minutes of a meeting — and that is the right place to write it and the wrong place to keep it: a dated note is one you stop opening, and under `since_days` its untagged checkboxes drop out of the inbox. **`:FzfKastenTaskMove` moves the task under the cursor to the capture note** (`capture_note`, or the first `always` entry), and `M` does the same for a row of the task list or the inbox:
+
+```markdown
+daily/2026-12-05.md                     tasks/active.md
+- [ ] send the quote                    - [ ] send the quote #todo ^k3x9aa
+  - [ ] ask for the numbers      →        - [ ] ask for the numbers
+↓
+- [[active#^k3x9aa|send the quote]]
+```
+
+Everything nested under the task goes with it — steps, notes, a fenced block — brought out to the margin. `require_tag` is added, since moving a task to the standing list is deciding to do it. Only an open task is moved.
+
+`move_leaves` says what stays where the task was: `"link"` (the default; the daily still says what you noted that day, and follows to the task), `"embed"` (`![[active#^id]]`, which shows the task as it is now) or `false` (nothing). A link needs something to point at, so the task is given a `^id` if it has none.
+
+The move writes both notes, so **it is `u` in the list or `:FzfKastenTaskUndo` that puts it back — in both notes at once — not Vim's `u`.** Called in a note with unsaved changes, the command saves the note first; it refuses if the capture note has unsaved changes. Links elsewhere that pointed at the task's old place (`[[2026-12-05#^id]]`) are not rewritten.
 
 ### Undoing a keypress in the picker
 
