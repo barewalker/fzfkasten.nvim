@@ -153,13 +153,14 @@ end
 -- whole names match, so `[[old-notes]]` is not a link to `old`, and `[[#top]]`
 -- -- an anchor within the same note, with no name at all -- is nobody's link.
 local function retarget(content, old_name, new_name)
-    local name, anchor, alias = utils.split_link(content)
+    local name, anchor, alias, _, escaped = utils.split_link(content)
     if name ~= old_name then
         return nil
     end
+    -- `\|` kept as written: in a table a bare `|` would split the cell.
     return "[[" .. new_name
         .. (anchor and ("#" .. anchor) or "")
-        .. (alias and ("|" .. alias) or "")
+        .. (alias and ((escaped and "\\|" or "|") .. alias) or "")
         .. "]]"
 end
 

@@ -48,12 +48,19 @@ end
 --- require each other: following a link and renaming one have to agree on what
 --- a link means, or an anchor you can write is an anchor that only one of them
 --- honours.
+--- Inside a markdown table the pipe has to be written `\|`, or it ends the
+--- cell: `[[note\|alias]]` is the same link as `[[note|alias]]`, and the
+--- backslash is not part of the name. `escaped` says it was written so, for a
+--- caller that writes the link back and must keep the table whole.
 --- @param content string the text between the brackets
---- @return string name, string|nil anchor, string|nil alias, string|nil dir
+--- @return string name, string|nil anchor, string|nil alias, string|nil dir, true|nil escaped
 function M.split_link(content)
     local body, alias = content:match("^(.-)|(.*)$")
+    local escaped = false
     if not body then
         body = content
+    elseif body:sub(-1) == "\\" then
+        body, escaped = body:sub(1, -2), true
     end
     local name, anchor = body:match("^(.-)#(.*)$")
     if not name then
@@ -70,7 +77,7 @@ function M.split_link(content)
         name = name:gsub("%." .. vim.pesc(ext) .. "$", "")
     end
 
-    return name, anchor, alias, dir
+    return name, anchor, alias, dir, escaped or nil
 end
 
 --- The name a `[[link]]` would call the note at `filepath`: its filename with
