@@ -256,11 +256,15 @@ COMMANDS
   note, so the quote is always what the other note says now: read from its
   buffer when it is open here (unsaved edits included), from its file otherwise,
   and the file is watched so a change made outside Neovim shows up too. The
-  cursor cannot enter the quoted lines; follow the link to reach the text.
+  cursor cannot enter the quoted lines; <C-w>f on the embed opens the other
+  note in a split under this one, as tall as the quote and at the quoted
+  lines, where they can be edited (the quote follows as you type). On a plain
+  link <C-w>f opens the note at its anchor in a split; elsewhere it is Vim's
+  own. embed.split_key names another key, false for none.
   The quote is coloured as markdown (treesitter), tags included; a plugin's
   icons and concealing are not reproduced.
   Configure with embed = { enabled = true, max_lines = 20, highlight = true,
-  watch = true }.
+  watch = true, split_key = "<C-w>f" }.
   Highlight groups: FzfkastenEmbed, FzfkastenEmbedBorder, FzfkastenEmbedMissing.
 - FzfKastenReferences: Go down into the references of this note. Every note
   shows under its last line, as virtual lines, the lines in other notes that

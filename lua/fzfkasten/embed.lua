@@ -629,6 +629,139 @@ schedule = function(delay)
     timer:start(delay or 0, 0, vim.schedule_wrap(M.refresh))
 end
 
+--- Call `fn` once the listing of notes is there: at once when it is, after
+--- one `rg --files` when it is not.
+function M.with_index(fn)
+    local home = config.options.home
+    if index.by_name and index.home == home then
+        return fn()
+    end
+    load_index(fn)
+end
+
+--- The file a link names, seen from the note at `from`, by the listing (see
+--- `with_index`). nil when the listing is not there yet or has no such note.
+function M.resolve(name, dir, from)
+    if not index.by_name or index.home ~= config.options.home then
+        return nil
+    end
+    return resolve(name, dir, from)
+end
+
+--- Forget the listing, so the next lookup lists the notes again. For a note
+--- made or moved that the listing cannot know about.
+function M.forget_index()
+    index.by_name = nil
+end
+
+-- The link or embed the cursor is on, or the only embed on the line: its
+-- target, and whether it is an embed.
+local function link_under_cursor()
+    local line = vim.api.nvim_get_current_line()
+    local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+    local embeds = {}
+    for s, bang, target, e in line:gmatch("()(!?)%[%[(.-)%]%]()") do
+        if col >= s and col < e then
+            return target, bang == "!"
+        end
+        if bang == "!" then
+            embeds[#embeds + 1] = target
+        end
+    end
+    if #embeds == 1 then
+        return embeds[1], true
+    end
+end
+
+local ns_focus = vim.api.nvim_create_namespace("fzfkasten-embed-focus")
+
+--- Open what the link or embed under the cursor points at in a split under
+--- this window, at that line -- `<C-w>f` for links: Vim's "edit the file under
+--- the cursor in a split", read as a note. For an embed the split is as tall
+--- as what it quotes and the quoted lines are marked, so it reads as the quote
+--- opened up: what is typed there is typed into the other note, and the quote
+--- above follows as you type. Anywhere else, Vim's own `<C-w>f`.
+function M.open_split()
+    local target, is_embed = link_under_cursor()
+    if not target then
+        local ok, err = pcall(vim.cmd, "normal! \23f")
+        if not ok then
+            vim.notify((tostring(err):gsub("^Vim[^:]*:", "")), vim.log.levels.WARN)
+        end
+        return
+    end
+    local from = vim.fs.normalize(vim.api.nvim_buf_get_name(0))
+    local win = vim.api.nvim_get_current_win()
+    M.with_index(function()
+        local name, anchor, _, dir = utils.split_link(target)
+        local path = name == "" and from or M.resolve(name, dir, from)
+        if not path then
+            return vim.notify("[Fzfkasten] No note '" .. name .. "'", vim.log.levels.WARN)
+        end
+        local buf = vim.fn.bufnr(path)
+        local lines = (buf ~= -1 and vim.api.nvim_buf_is_loaded(buf))
+            and vim.api.nvim_buf_get_lines(buf, 0, -1, false) or read_file(path) or {}
+        local first, last = nil, nil
+        if anchor and anchor ~= "" then
+            first, last = M.extract(lines, anchor)
+            if not first then
+                vim.notify("[Fzfkasten] " .. tostring(last) .. " '" .. name .. "'", vim.log.levels.WARN)
+                last = nil
+            end
+        end
+
+        if vim.api.nvim_win_is_valid(win) then
+            vim.api.nvim_set_current_win(win)
+        end
+        local height
+        if first and is_embed then
+            height = math.max(3, math.min(last - first + 1, math.floor(vim.api.nvim_win_get_height(win) / 2)))
+        end
+        vim.cmd("belowright " .. (height or "") .. "split " .. vim.fn.fnameescape(path))
+        require('fzfkasten.buffer').mark(0)
+        if height then
+            vim.wo.winfixheight = true
+        end
+        if first then
+            pcall(vim.api.nvim_win_set_cursor, 0, { first, 0 })
+            pcall(vim.cmd, "normal! zvzt")
+        end
+        if first and is_embed then
+            local split, sbuf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+            local mark = vim.api.nvim_buf_set_extmark(sbuf, ns_focus, first - 1, 0, {
+                end_row = last - 1,
+                end_col = #(vim.api.nvim_buf_get_lines(sbuf, last - 1, last, false)[1] or ""),
+                sign_text = "▎",
+                sign_hl_group = "FzfkastenEmbedBorder",
+            })
+            vim.api.nvim_create_autocmd("WinClosed", {
+                pattern = tostring(split),
+                once = true,
+                callback = function()
+                    pcall(vim.api.nvim_buf_del_extmark, sbuf, ns_focus, mark)
+                end,
+            })
+        end
+    end)
+end
+
+M._test_focus = ns_focus
+
+local function map_split_key(buf)
+    local key = options().split_key
+    if key == nil then
+        key = "<C-w>f"
+    end
+    if not key or key == "" or vim.b[buf].fzfkasten_embed_split then
+        return
+    end
+    vim.b[buf].fzfkasten_embed_split = true
+    vim.keymap.set("n", key, M.open_split, {
+        buffer = buf,
+        desc = "Open the link or embed under the cursor in a split (Vim's <C-w>f otherwise)",
+    })
+end
+
 function M.enable()
     define_groups()
     local group = vim.api.nvim_create_augroup("fzfkasten-embed", { clear = true })
@@ -636,7 +769,12 @@ function M.enable()
     -- Showing a note, and anything that changes how wide it is shown.
     vim.api.nvim_create_autocmd({ "BufWinEnter", "VimResized", "WinResized", "FocusGained" }, {
         group = group,
-        callback = function() schedule(0) end,
+        callback = function(ev)
+            if ev.event == "BufWinEnter" and is_note(ev.buf) then
+                map_split_key(ev.buf)
+            end
+            schedule(0)
+        end,
     })
     -- A note written here may be one that was not in the listing yet.
     vim.api.nvim_create_autocmd("BufWritePost", {
@@ -665,6 +803,12 @@ function M.enable()
             end
         end,
     })
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        if is_note(buf) then
+            map_split_key(buf)
+        end
+    end
     schedule(0)
 end
 

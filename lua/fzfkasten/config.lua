@@ -117,6 +117,12 @@ M.defaults = {
      -- Watch the files quoted from, so a quote follows a change made outside
      -- Neovim (a sync, another program) without waiting for the next redraw.
      watch = true,
+     -- On a link or an embed, open what it points at in a split under the
+     -- note, at that line: Vim's "file under the cursor in a split", read as
+     -- a note. For an embed the split is as tall as the quote, so it reads as
+     -- the quote opened up for editing. Elsewhere the key does what Vim does.
+     -- false leaves the key alone.
+     split_key = "<C-w>f",
    },
    -- What links to a note, shown under its last line: each line with the
    -- list items it sits under and what is nested under it, then the lines
