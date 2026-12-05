@@ -629,6 +629,68 @@ schedule = function(delay)
     timer:start(delay or 0, 0, vim.schedule_wrap(M.refresh))
 end
 
+-- The listing, made now if it is not there: for a caller that cannot wait,
+-- like `gf`. Still one `rg --files`, not a walk of the tree.
+local function index_now()
+    local home = config.options.home
+    if index.by_name and index.home == home then
+        return
+    end
+    local rels
+    if vim.fn.executable("rg") == 1 then
+        local ok, res = pcall(function()
+            return vim.system({ "rg", "--files", "--no-messages", "--no-ignore-vcs",
+                "--glob", "*." .. config.options.extension }, { cwd = home, text = true }):wait()
+        end)
+        if ok and res.code <= 1 then
+            rels = vim.split(res.stdout or "", "\n", { plain = true })
+        end
+    end
+    if not rels then
+        local prefix = vim.fs.normalize(home) .. "/"
+        rels = {}
+        for _, f in ipairs(vim.fn.glob(prefix .. "**/*." .. config.options.extension, true, true)) do
+            rels[#rels + 1] = vim.fs.normalize(f):sub(#prefix + 1)
+        end
+    end
+    index.by_name, index.home, index.at = build_index(rels, home), home, now()
+end
+
+--- The files of the notes called `name`, in path order, from the listing. A
+--- name it does not know, or a file it lists that has gone (renamed, moved),
+--- has it listed again first: the listing is only ever behind, never wrong
+--- for long.
+--- @param name string
+--- @return string[]
+function M.notes_named(name)
+    index_now()
+    local function fresh(list)
+        for _, f in ipairs(list or {}) do
+            if vim.fn.filereadable(f) == 0 then
+                return false
+            end
+        end
+        return list and #list > 0
+    end
+    if not fresh(index.by_name[name]) then
+        index.by_name = nil
+        index_now()
+    end
+    return index.by_name[name] or {}
+end
+
+--- Every note, from the listing, made now if need be.
+--- @return string[]
+function M.list_now()
+    index_now()
+    local out = {}
+    for _, paths in pairs(index.by_name) do
+        vim.list_extend(out, paths)
+    end
+    table.sort(out)
+    return out
+end
+
 --- Call `fn` once the listing of notes is there: at once when it is, after
 --- one `rg --files` when it is not.
 function M.with_index(fn)

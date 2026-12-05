@@ -218,6 +218,95 @@ function M.block_ids(lines)
     return seen
 end
 
+--- The notes under `home` whose text holds `text` (as written, case and all),
+--- as full paths in path order -- one `rg`, for the walks that only care about
+--- the notes that mention something: the backlinks of a name, the links a
+--- rename has to rewrite. nil when there is no rg to ask; the caller walks.
+--- @param text string
+--- @return string[]|nil
+function M.notes_containing(text)
+    if vim.fn.executable("rg") == 0 then
+        return nil
+    end
+    local home = config.options.home
+    local ok, res = pcall(function()
+        return vim.system({ "rg", "--files-with-matches", "--no-messages", "--no-ignore-vcs",
+            "--fixed-strings", "--glob", "*." .. config.options.extension, "-e", text },
+            { cwd = home, text = true }):wait()
+    end)
+    if not ok or res.code > 1 then
+        return nil
+    end
+    local out = {}
+    for rel in (res.stdout or ""):gmatch("[^\n]+") do
+        out[#out + 1] = M.join_path(home, rel)
+    end
+    table.sort(out)
+    return out
+end
+
+--- Every note under `home`, with its lines: `{ { path, rel, lines }, ... }`
+--- in path order.
+---
+--- Read by two `rg` processes -- one listing the notes, one printing every line
+--- of them -- rather than by walking the tree and opening each file from
+--- Neovim. The answer is the same; the cost is not. Where every syscall is
+--- slow (measured on WSL2: `glob("**/*.md")` 6.2 s, reading 494 notes one by
+--- one 3.5 s, against 11 ms and 20 ms on Linux) the walk is seconds, and the
+--- two processes are a fraction of one. Without rg, the walk it is.
+--- @return table[]
+function M.collection()
+    local home = config.options.home
+    local ext = config.options.extension
+    local out = {}
+
+    local function walk()
+        for _, file in ipairs(vim.fn.glob(M.join_path(home, "**/*." .. ext), true, true) or {}) do
+            local ok, lines = pcall(vim.fn.readfile, file)
+            out[#out + 1] = {
+                path = file,
+                rel = (file:gsub("^" .. vim.pesc(home) .. "/?", "")),
+                lines = ok and lines or {},
+            }
+        end
+        return out
+    end
+
+    if vim.fn.executable("rg") == 0 then
+        return walk()
+    end
+    local base = { "rg", "--no-messages", "--no-ignore-vcs", "--color", "never", "--glob", "*." .. ext }
+    local ok_list, listed = pcall(function()
+        return vim.system(vim.list_extend(vim.deepcopy(base), { "--files" }), { cwd = home, text = true }):wait()
+    end)
+    local ok_body, body = pcall(function()
+        return vim.system(vim.list_extend(vim.deepcopy(base),
+            { "--null", "--line-number", "--no-heading", "--with-filename", "-e", "" }),
+            { cwd = home, text = true }):wait()
+    end)
+    if not ok_list or not ok_body or listed.code > 1 or body.code > 1 then
+        return walk()
+    end
+
+    local lines_of = {}
+    for line in (body.stdout or ""):gmatch("([^\n]*)\n") do
+        local rel, lnum, text = line:match("^(.-)%z(%d+):(.*)$")
+        if rel then
+            lines_of[rel] = lines_of[rel] or {}
+            lines_of[rel][tonumber(lnum)] = (text:gsub("\r$", ""))
+        end
+    end
+    local rels = {}
+    for rel in (listed.stdout or ""):gmatch("[^\n]+") do
+        rels[#rels + 1] = rel
+    end
+    table.sort(rels)
+    for _, rel in ipairs(rels) do
+        out[#out + 1] = { path = M.join_path(home, rel), rel = rel, lines = lines_of[rel] or {} }
+    end
+    return out
+end
+
 function M.get_template_path(template_name)
     return M.join_path(config.options.home, "templates", template_name)
 end
