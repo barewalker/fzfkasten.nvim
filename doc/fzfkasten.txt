@@ -341,6 +341,14 @@ COMMANDS
 - FzfKastenTaskInbox: Triage checkboxes not tagged as tasks. <ctrl-t> tags one.
 - FzfKastenTaskTag: Tag the current line as a task, making it a checkbox first
   if it isn't one. Takes a range, so a selection is tagged in one go.
+- FzfKastenTaskMove: Move the open task on the current line, with the steps
+  and notes nested under it, to the capture note (tasks.capture_note, or the
+  first tasks.always entry), adding require_tag. For a task written in a
+  daily note that should live on the standing list. tasks.move_leaves says
+  what stays behind: "link" (default; a bullet linking to the task), "embed"
+  or false. Writes both notes (saving the current one first), so it is
+  FzfKastenTaskUndo that puts it back, not `u`. `M` in the task list does
+  the same for a row.
 - FzfKastenTaskCancel: Drop the task on the current line -- out of the lists,
   still in the note -- or reopen it if already dropped. <ctrl-d> in the picker.
 - FzfKastenTaskDue: Set the due date on the current task, e.g.

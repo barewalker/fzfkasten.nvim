@@ -66,6 +66,7 @@ end
 M.task_inbox = function() require('fzfkasten.tasks').inbox() end
 M.task_tag = function(opts) require('fzfkasten.tasks').tag(opts) end
 M.task_cancel = function() require('fzfkasten.tasks').cancel() end
+M.task_move = function() return require('fzfkasten.tasks').move() end
 -- The list buffer answers for its own rows: there the task is a row, not the
 -- line the cursor is on, and the buffer is a view that cannot be written into.
 -- Asking here rather than in `tasks` keeps the writers unaware of the views.

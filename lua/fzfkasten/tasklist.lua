@@ -824,6 +824,10 @@ local ACTIONS = {
         end,
         fn = on_task(function(task) tasks.tag_at(task.path, task.lineno) end),
     },
+    move = {
+        desc = "Move this task to the capture note",
+        fn = on_task(function(task) tasks.move_at(task.path, task.lineno) end),
+    },
     due = {
         desc = "Set the due date (empty clears it)",
         -- Deferred for the same reason as `add`: it steps out to an input.

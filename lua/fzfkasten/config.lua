@@ -377,6 +377,12 @@ M.defaults = {
   -- standing list, so the capture is always scanned); if that is empty too,
   -- capture has nowhere to go and says so rather than guessing.
   capture_note = nil,
+  -- What `:FzfKastenTaskMove` (and `M` in the task list) leaves where the
+  -- task was, once it has moved it to the capture note: "link" (a bullet
+  -- linking to the task, labelled with its words), "embed" (`![[...]]`, which
+  -- shows the task as it is now) or false (nothing; `false`, not nil, which
+  -- setup() would merge away).
+  move_leaves = "link",
   -- `:FzfKastenTaskList` -- the same task list as a buffer you work in with
   -- Vim keys, for when you are getting through the list rather than looking
   -- one task up. The picker cannot offer that: fzf's prompt owns every
@@ -426,6 +432,7 @@ M.defaults = {
     done = "x",      -- tick it off
     cancel = "X",    -- drop it, keeping the line
     tag = "m",       -- mark it: add require_tag (promotes an inbox entry)
+    move = "M",      -- move it, and what is under it, to the capture note
     add = "c",       -- capture a new task
     due = "s",       -- schedule it: ask for a due date (empty clears it)
     undo = "u",      -- put back the last line an action rewrote
