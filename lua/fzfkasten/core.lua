@@ -231,8 +231,21 @@ function M.rename_note(old_path, new_name_raw)
 
     -- 2. Point the links at the new name. Globbed after the move, so the note
     -- itself is found at its new path and its own links are updated too.
-    local all_notes_pattern = utils.join_path(config.options.home, "**/*." .. config.options.extension)
-    local all_notes = vim.fn.glob(all_notes_pattern, true, true)
+    -- Only notes holding the old name can link to it; one rg finds them.
+    local all_notes = utils.notes_containing(old_name)
+        or vim.fn.glob(utils.join_path(config.options.home, "**/*." .. config.options.extension), true, true)
+    -- A note open with unsaved changes is read from its buffer, and may hold
+    -- a link its file does not yet.
+    local seen = {}
+    for _, f in ipairs(all_notes) do seen[f] = true end
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        local name = vim.api.nvim_buf_get_name(b)
+        if vim.api.nvim_buf_is_loaded(b) and vim.bo[b].modified and not seen[name]
+            and name:sub(-#config.options.extension - 1) == "." .. config.options.extension
+            and name:sub(1, #config.options.home + 1) == config.options.home .. "/" then
+            all_notes[#all_notes + 1] = name
+        end
+    end
     local updated = 0
 
     for _, note_file in ipairs(all_notes) do

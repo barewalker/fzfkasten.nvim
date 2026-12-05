@@ -514,17 +514,10 @@ function M.search_by_tag()
     -- 1. Extract all unique tags
     -- Lua pattern: # followed by alphanumeric, _, or -
     local tag_lua_pattern = "#([%w_-]+)"
-    local all_notes_pattern = utils.join_path(config.options.home, "**/*." .. config.options.extension)
-    local all_notes = vim.fn.glob(all_notes_pattern, true, true)
-    
     local tags_set = {}
-    for _, note_file in ipairs(all_notes) do
-        local file = io.open(note_file, "r")
-        if file then
-            local content = file:read("*a")
-            file:close()
-            -- In Lua, we match the tag name following the #
-            for tag_name in string.gmatch(content, tag_lua_pattern) do
+    for _, note in ipairs(utils.collection()) do
+        for _, line in ipairs(note.lines) do
+            for tag_name in string.gmatch(line, tag_lua_pattern) do
                 tags_set["#" .. tag_name] = true
             end
         end
@@ -690,7 +683,10 @@ local function collect_backlinks(filepath)
     local link_pattern = config.options.patterns.link
     local backlinks = {}
 
-    for _, note_file in ipairs(vim.fn.glob(pattern, true, true) or {}) do
+    -- Only the notes that hold the name can link to it: one rg finds them,
+    -- where reading every note costs seconds on a slow filesystem.
+    local candidates = utils.notes_containing(target) or vim.fn.glob(pattern, true, true) or {}
+    for _, note_file in ipairs(candidates) do
         if vim.fn.resolve(vim.fn.fnamemodify(note_file, ":p")) ~= self_path then
             local ok, lines = pcall(vim.fn.readfile, note_file)
             for lineno, line in ipairs(ok and lines or {}) do
@@ -964,14 +960,11 @@ end
 -- meant, and refusing to open it because it is no longer where the link says
 -- would be worse than opening it.
 local function resolve_note_files(name, dir)
-    local pattern = utils.join_path(config.options.home, "**/*." .. config.options.extension)
-    local files = vim.fn.glob(pattern, true, true) or {}
-    local matches = {}
-    for _, f in ipairs(files) do
-        if vim.fn.fnamemodify(f, ":t:r") == name then
-            table.insert(matches, f)
-        end
-    end
+    -- By the listing of notes the embeds keep (one `rg --files`, kept), not by
+    -- walking the tree: `gf` is pressed all day, and the walk is seconds where
+    -- the filesystem is slow. A name the listing does not know may be a note
+    -- made since, so it is asked again once before the answer is "none".
+    local matches = vim.deepcopy(require('fzfkasten.embed').notes_named(name))
 
     if dir and dir ~= "" and #matches > 1 then
         local in_dir = {}
@@ -1716,6 +1709,7 @@ M._test = {
     link_under_cursor = link_under_cursor,
     get_note_name = get_note_name,
     collect_backlinks = collect_backlinks,
+    resolve_note_files = resolve_note_files,
 }
 
 return M

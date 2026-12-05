@@ -53,8 +53,11 @@ local function check_setup()
     if not home or home == "" then
         health.error("`home` is not set: there is nowhere to look for notes")
     elseif vim.fn.isdirectory(home) == 1 then
-        local glob = home .. "/**/*." .. config.options.extension
-        local count = #(vim.fn.glob(glob, true, true) or {})
+        -- Listed afresh: a count from a listing kept since startup would miss
+        -- the notes made since, which is what a health check is asked about.
+        local embed = require('fzfkasten.embed')
+        embed.forget_index()
+        local count = #embed.list_now()
         health.ok(string.format("home: %s (%d .%s files)", home, count, config.options.extension))
         if count == 0 then
             health.info("No notes there yet, so every picker will come up empty.")

@@ -255,3 +255,35 @@ describe("follow_link: creating the target", function()
         assert.are.equal("ab.md", opened())
     end)
 end)
+
+-- Notes are found by a listing kept between presses (one `rg --files`), not by
+-- walking the tree on every `gf`. A listing kept is a listing that can fall
+-- behind; these are the ways it would.
+describe("finding a note by the kept listing", function()
+    before_each(function() setup() end)
+    after_each(cleanup)
+
+    local resolve = pickers._test.resolve_note_files
+
+    it("finds a note made after the listing was taken", function()
+        note("first.md", { "x" })
+        assert.are.same(1, #resolve("first"))
+        local made = note("later.md", { "y" })
+        assert.are.same({ vim.fs.normalize(made) }, resolve("later"))
+    end)
+
+    it("does not send you to a note that has since moved", function()
+        local before = note("moving.md", { "x" })
+        assert.are.same(1, #resolve("moving"))
+        vim.fn.mkdir(home .. "/archive", "p")
+        local after = home .. "/archive/moving.md"
+        vim.fn.rename(before, after)
+        assert.are.same({ vim.fs.normalize(after) }, resolve("moving"))
+    end)
+
+    it("prefers the note in the directory the link names", function()
+        note("a/same.md", { "x" })
+        local wanted = note("b/same.md", { "y" })
+        assert.are.same({ vim.fs.normalize(wanted) }, resolve("same", "b"))
+    end)
+end)

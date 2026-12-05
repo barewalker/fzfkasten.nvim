@@ -77,12 +77,11 @@ end
 function M.build()
     local home = config.options.home
     local link_pattern = config.options.patterns.link
-    local pattern = utils.join_path(home, "**/*." .. config.options.extension)
 
     local g = { names = {}, paths = {}, out = {}, back = {}, edges = {} }
 
-    for _, file in ipairs(vim.fn.glob(pattern, true, true) or {}) do
-        local rel = file:gsub("^" .. vim.pesc(home) .. "/?", "")
+    for _, note in ipairs(utils.collection()) do
+        local file, rel = note.path, note.rel
         local name = utils.note_name(file)
         if name and not is_ignored(rel) then
             if not g.paths[name] then
@@ -96,10 +95,9 @@ function M.build()
             -- reason -- from the link's point of view there is one target here.
             table.insert(g.paths[name], rel)
 
-            local ok, lines = pcall(vim.fn.readfile, file)
             local linked = {}
             local in_code = false
-            for lineno, line in ipairs(ok and lines or {}) do
+            for lineno, line in ipairs(note.lines) do
                 if is_fence(line) then
                     in_code = not in_code
                 elseif not in_code then
