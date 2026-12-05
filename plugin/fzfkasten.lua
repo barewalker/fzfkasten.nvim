@@ -5,6 +5,7 @@ cmd("FzfKastenFindNotes", function() require('fzfkasten').find_notes() end, { de
 cmd("FzfKastenTags", function() require('fzfkasten').search_tags() end, { desc = "Fzfkasten: Search Tags (all occurrences)" })
 cmd("FzfKastenSearchByTag", function() require('fzfkasten').search_by_tag() end, { desc = "Fzfkasten: Filter notes by tag" })
 cmd("FzfKastenInsert", function() require('fzfkasten').insert_link() end, { desc = "Fzfkasten: Insert Link" })
+cmd("FzfKastenInsertLineLink", function() require('fzfkasten').insert_line_link() end, { desc = "Fzfkasten: Pick a line anywhere and insert a link to it (<alt-e>: an embed), minting its ^id" })
 cmd("FzfKastenSearchContent", function() require('fzfkasten').search_content() end, { desc = "Fzfkasten: Search note content" })
 cmd("FzfKastenNewNote", function() require('fzfkasten').new_note() end, { desc = "Fzfkasten: Create a new note" })
 cmd("FzfKastenRenameNote", function() require('fzfkasten').rename_note() end, { desc = "Fzfkasten: Rename current note and update links" })

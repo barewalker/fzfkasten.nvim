@@ -10,7 +10,7 @@ database, so the notes stay readable and editable by anything else.
 - **Find and write** — find notes by name or heading, grep their contents,
   search by `#tag`, create notes from templates, and keep daily and weekly notes.
 - **Links** — insert and follow `[[links]]`, link to a single line with
-  `[[note#^id]]`, show the lines a link points at under it with `![[note#^id]]`,
+  `[[note#^id]]` (picked from every line, as Logseq's `((` does), show the lines a link points at under it with `![[note#^id]]`,
   and rename a note along with every link to it.
 - **References under a note** — every note shows what links to it, and the
   places that name it without a link, worked with the fold keys.

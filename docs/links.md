@@ -33,6 +33,22 @@ is what is matched, so rewording the task or moving it within the note changes
 nothing. An id already on the line is reused: yanking twice gives you the same
 link twice rather than a second id.
 
+**From the other end, `:FzfKastenInsertLineLink`**: when you are writing the note
+that refers, rather than reading the one referred to. It lists every line in the
+collection (fzf narrows them as you type, `<alt-/>` by romaji), and the one you
+pick gets its id — minted on the spot if it has none — and the link goes in at
+the cursor. `<alt-e>` puts an embed, `![[note#^id]]`, instead. Map it to `((` in
+insert mode and it is typed the way Logseq's block references are:
+
+```lua
+{ "((", "<cmd>FzfKastenInsertLineLink<CR>", mode = "i", desc = "Insert link to a line" },
+```
+
+The id is written into the other note: through its buffer when it is open here
+(so unsaved edits there are kept, and saved along with the id only when there
+were none), or into its file — and only when the line still says what the picker
+showed, so an id never lands on a line you have not seen.
+
 **Ids are not tags, and the sigils say so.** `#budget` classifies — a search for it
 is meant to return every line about the budget. `^715s2o` identifies, and
 is worth nothing the moment a second line carries it.

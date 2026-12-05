@@ -132,6 +132,11 @@ COMMANDS
 - FzfKastenTags: Search for tags.
 - FzfKastenInsert: Insert a link to a note. <alt-/> narrows by romaji too,
   the same way FzfKastenFindNotes does.
+- FzfKastenInsertLineLink: Pick a line anywhere in the collection and insert
+  [[note#^id]] at the cursor, minting the line's id in its note when it has
+  none (through the buffer when the note is open here; into the file only when
+  the line still says what was listed). <alt-e> inserts ![[note#^id]] instead,
+  <alt-/> narrows by romaji. Meant for (( in insert mode.
 - FzfKastenSearchContent: Live-grep note bodies. <alt-/> runs a romaji search
   instead (the backend builds an rg pattern), which suits Japanese bodies.
 - FzfKastenTasks: Pick an open `- [ ]` task and jump to it. <ctrl-x> marks it

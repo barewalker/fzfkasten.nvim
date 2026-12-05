@@ -6,6 +6,8 @@ M.find_notes = function() require('fzfkasten.pickers').find_notes() end
 M.search_tags = function() require('fzfkasten.pickers').search_tags() end
 M.search_by_tag = function() require('fzfkasten.pickers').search_by_tag() end
 M.insert_link = function() require('fzfkasten.pickers').insert_link() end
+-- Writes the picked line's ^id into its note when it has none.
+M.insert_line_link = function() require('fzfkasten.pickers').insert_line_link() end
 M.search_content = function() require('fzfkasten.pickers').search_content() end
 M.new_note = function() require('fzfkasten.core').create_new_note_interactively() end
 M.panel = function() require('fzfkasten.pickers').panel() end
