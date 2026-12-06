@@ -3,6 +3,8 @@ cmd("FzfKastenDaily", function() require('fzfkasten').goto_daily() end, { desc =
 cmd("FzfKastenWeekly", function() require('fzfkasten').goto_weekly() end, { desc = "Fzfkasten: Weekly Note" })
 cmd("FzfKastenFindNotes", function() require('fzfkasten').find_notes() end, { desc = "Fzfkasten: Find notes" })
 cmd("FzfKastenTags", function() require('fzfkasten').search_tags() end, { desc = "Fzfkasten: Search Tags (all occurrences)" })
+cmd("FzfKastenTopic", function(o) require('fzfkasten.topics').command(o.args) end, { nargs = "?", desc = "Fzfkasten: Every line under a #tag, newest day first (the tag given, under the cursor, or chosen)" })
+cmd("FzfKastenTagTidy", function() require('fzfkasten.topics').tidy() end, { desc = "Fzfkasten: Tags that look alike, and rewriting a group to one spelling" })
 cmd("FzfKastenSearchByTag", function() require('fzfkasten').search_by_tag() end, { desc = "Fzfkasten: Filter notes by tag" })
 cmd("FzfKastenInsert", function() require('fzfkasten').insert_link() end, { desc = "Fzfkasten: Insert Link" })
 cmd("FzfKastenInsertLineLink", function() require('fzfkasten').insert_line_link() end, { desc = "Fzfkasten: Pick a line anywhere and insert a link to it (<alt-e>: an embed), minting its ^id" })

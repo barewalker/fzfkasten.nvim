@@ -130,6 +130,13 @@ COMMANDS
   paths alone then match almost nothing; romaji.headings = false for paths
   only. The header says what `/` does. See ROMAJI below.
 - FzfKastenTags: Search for tags.
+- FzfKastenTopic [tag]: Every line under a #tag (or linking to [[tag]]),
+  newest day first, with the lines that name it untagged below (t tags one).
+  With no argument, the tag under the cursor, else a list. gf on a #tag
+  opens it too.
+- FzfKastenTagTidy: Tags that look like one tag written differently
+  (#UNI/#uni, #acmecorp/#acmecrop); <CR> on a spelling rewrites the rest
+  of its group to it in every note, u puts it back.
 - FzfKastenInsert: Insert a link to a note. <alt-/> narrows by romaji too,
   the same way FzfKastenFindNotes does.
 - FzfKastenInsertLineLink: Pick a line anywhere in the collection and insert
