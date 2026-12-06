@@ -852,6 +852,8 @@ local function panel_items()
         add("Agenda: last week", agenda("-1"))
     end
     add("Recent notes", M.recent)
+    add("Topic: every line under a #tag", function() require('fzfkasten.topics').command() end)
+    add("Tidy tags: make tags written two ways one", function() require('fzfkasten.topics').tidy() end)
     add("Notes by tag", M.search_by_tag)
     add("References of this note (zj below the last fold)", function()
         if not require('fzfkasten.references').enter() then
@@ -1166,6 +1168,9 @@ function M.goto_link()
     local under = link_under_cursor()
     if under and under ~= "" then
         open_link_target(under)
+    -- A #tag: its topic, every line filed under it.
+    elseif require("fzfkasten.topics").tag_under_cursor() then
+        require("fzfkasten.topics").open(require("fzfkasten.topics").tag_under_cursor())
     -- A `[](…)`, a picture, or an address: what it points at, opened on this
     -- side of WSL rather than handed to Windows.
     elseif require("fzfkasten.attach").open_under_cursor() then

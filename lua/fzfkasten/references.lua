@@ -1180,4 +1180,6 @@ end
 
 M._test = { ns = ns, cache = cache, state = state, views = views }
 
+M.note_day = note_day
+
 return M

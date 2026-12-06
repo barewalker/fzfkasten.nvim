@@ -87,6 +87,7 @@ that are worth a menu, so the rarely used ones stay within reach.
 | [Configuration](docs/configuration.md) | every option and its default, note buffers, image preview, the health check |
 | [Commands](docs/commands.md) | what each command does |
 | [Links, embeds and references](docs/links.md) | line links, embeds, the references under a note, renaming |
+| [Topics and tags](docs/topics.md) | every line under a #tag in one place, tidying tags |
 | [The link graph](docs/graph.md) | the graph pickers, and drawing the graph |
 | [Weeks and the calendar](docs/journal.md) | the week's notes, the digest, the calendar |
 | [Tasks](docs/tasks.md) | the task list, its keys, and the task syntax |
