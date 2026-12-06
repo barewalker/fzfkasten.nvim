@@ -5,55 +5,56 @@ A journal is written by the day and read back by subject. Tag the day's lines
 
 ## A topic, and the topic's note
 
-`gf` on a `#northwind` opens the note named `northwind` when there is one (any
-case), read whole: what you wrote about the subject, and under it every line
-tagged or linked to it and every note tagged with it, in one buffer to move,
-search and yank through (see [Reading a note whole](links.md#reading-a-note-whole)).
-`<CR>` on the note's own lines takes you into the note to write. Nothing
-written there needs tagging: being in that note is being in the topic.
-
-When there is no such note yet, `gf` opens the topic buffer below, whose first
-entry makes the note: `<CR>` on "No note #northwind yet" creates it from the
-template, to write a summary over the lines.
-
-`:FzfKastenTopic northwind`, or *Topic* in the panel
-(choose from the tags, the most used first) opens a buffer of every line tagged
-`#northwind` or linking to `[[northwind]]`, newest day first, each under the note
-it is in. A tagged list item brings its sub-items along.
+`gf` on a `#northwind`, `:FzfKastenTopic northwind`, or *Topic* in the panel
+(choose from the tags, the most used first) opens the topic: the note named
+`northwind` (any case) read whole, with everything filed under the subject below
+it, in one buffer to move, search, yank and fold through. It is laid out exactly
+as the references under the note are drawn
+(see [Reading a note whole](links.md#reading-a-note-whole)).
 
 ```
-#northwind — 12 lines in 9 notes · 2026-08-03 … 2026-12-03
-Along with: #Atlas 10 · #globex 4
-<CR> open the line · t tag an untagged line · u undo · q close
+<CR> open where it is written · gf follow a link or tag · t tag / L link a mention · …
+northwind — 12 lines in 9 notes · 2026-08-03 … 2026-12-03 · along with #Atlas 10 · #globex 4
+# northwind
+What I know of them so far, written by hand.
 
-## 2026-12-03
-08:30 - 12:00 #Atlas creep test #northwind #globex
-
-## 2026-11-20
-...
-
-── Untagged lines naming it (3) — t to tag ──
-
-## 2026-12-02
-09:30 mail to northwind about the spec
+── ▾ Notes tagged (2) ──
+     2026-09-18 visit
+     ▎ First visit: the lab and the line.
+── ▾ Linked references (12) ──
+     2026-12-03
+     ▎ 08:30 - 12:00 #Atlas creep test #northwind #globex
+── ▾ Unlinked mentions (3) ──
+     2026-12-02
+     ▎ 09:30 mail to northwind about the spec
 ```
 
-Notes tagged `#northwind` as a whole (a line of tags alone, or `tags:` in the
-frontmatter) are listed by name above the lines, and the topic's own note is
-the first entry, not cut into lines.
+- **The note** is what you write about the subject. Nothing written there needs
+  tagging: being in that note is being in the topic. `<CR>` on its lines takes
+  you into it to write. With no such note yet, its place holds one line,
+  "No note northwind yet": `<CR>` there makes it from the template.
+- **Notes tagged** are the notes tagged `#northwind` as a whole (a line of tags
+  alone, or `tags:` in the frontmatter), by name with their opening lines.
+- **Linked references** are the lines tagged `#northwind` or linking to
+  `[[northwind]]`, newest day first, each with the heading and list items it is
+  under and the items under it.
+- **Unlinked mentions** are lines that name the subject but carry no tag —
+  written in a hurry, or before the tag was thought of. `t` on one adds the tag
+  at its end (before a `^id`), `L` makes the name a link instead, `u` puts the
+  line back. All of them are listed here; under the note only
+  `references.max_unlinked` are drawn.
 
-Tags are one subject whatever their case (`#UNI`, `#uni`). Lines that name the
-subject but carry no tag — written in a hurry, or before the tag was thought of —
-are listed last; `t` on one adds the tag at its end (before a `^id`), `u` takes
-it off again. A note named like the tag is the topic itself and is not listed as
-a mention.
+Tags are one subject whatever their case (`#UNI`, `#uni`).
 
 | Key | |
 |---|---|
-| `<CR>` / `gf` | open the note at that line |
-| `t` | tag an untagged line |
-| `u` | undo the last tagging |
-| `q` | close |
+| `<CR>` | open the line where it is written (on "No note … yet": make the note) |
+| `gf` | follow the link or tag under the cursor; elsewhere, as `<CR>` |
+| `t` / `L` | tag a mention / make it a link |
+| `u` | undo the last tagging or linking |
+| `za` | fold a section or a note |
+| `R` | look again |
+| `q` | back |
 
 ## Tidying tags
 

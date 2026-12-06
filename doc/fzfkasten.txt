@@ -130,15 +130,17 @@ COMMANDS
   paths alone then match almost nothing; romaji.headings = false for paths
   only. The header says what `/` does. See ROMAJI below.
 - FzfKastenTags: Search for tags.
-- FzfKastenTopic [tag]: Every line under a #tag (or linking to [[tag]]),
-  newest day first, with the lines that name it untagged below (t tags one).
-  With no argument, the tag under the cursor, else a list. gf on a #tag
-  with no note of its own opens it too.
+- FzfKastenTopic [tag]: The topic of a #tag: the note named for it read
+  whole (as FzfKastenRead), with the notes tagged with it, the lines tagged
+  or linked to it, and the lines naming it untagged. With no such note, its
+  place offers to make it (<CR>). With no argument, the tag under the
+  cursor, else a list. gf on a #tag opens it too.
 - FzfKastenRead [note]: This note (or the one named) read whole: its lines
-  and what refers to it under them, in one buffer to move, search, yank and
-  fold through. <CR> opens a line where it is written, gf follows a link or
-  tag, R looks again, q goes back. Nothing is written to the note. gf on a
-  #tag whose note exists opens it this way.
+  and what refers to it under them, laid out as they are drawn under the
+  note, in one buffer to move, search, yank and fold through. <CR> opens a
+  line where it is written, gf follows a link or tag, t / L on a mention
+  tag it / link it, u undoes that, R looks again, q goes back. Nothing is
+  written to the note.
 - FzfKastenTagTidy: Tags that look like one tag written differently
   (#UNI/#uni, #acmecorp/#acmecrop); <CR> on a spelling rewrites the rest
   of its group to it in every note, u puts it back.

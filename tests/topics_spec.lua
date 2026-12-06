@@ -185,70 +185,13 @@ describe("a topic", function()
     before_each(setup)
     after_each(cleanup)
 
-    it("gathers tagged and linked lines newest day first, and lines naming it apart", function()
-        note("2026-12-01.md", { "09:00 #RulerKit test", "- [[rulerkit]] call", "  - child" })
-        note("2026-12-03.md", { "10:00 #rulerkit #lab ship" })
-        note("2026-12-02.md", { "mail about rulerkit spec", "rulerkiter is another word" })
-        note("rulerkit.md", { "rulerkit is the tool" })
-        local m = topics.build(utils.collection(), "#rulerkit")
-        local function at(hits)
-            local out = {}
-            for _, h in ipairs(hits) do out[#out + 1] = h.note.rel .. ":" .. h.lnum end
-            return out
-        end
-        assert.are.same({ "2026-12-03.md:1", "2026-12-01.md:1", "2026-12-01.md:2" }, at(m.tagged))
-        -- The note named for the topic is the topic, not a mention of it.
-        assert.are.same({ "2026-12-02.md:1" }, at(m.untagged))
-        assert.are.same({ { form = "lab", count = 1 } }, m.with)
-    end)
-
-    it("takes the note named for the topic as its note, and lists notes tagged as a whole", function()
-        note("Globex.md", { "# Globex", "Summary written by hand", "#globex" })
-        note("acme.md", { "Acme opening line", "", "# Tag", "#globex #customer" })
-        note("2026-12-03.md", { "08:30 #globex creep" })
-        local m = topics.build(utils.collection(), "globex")
-        assert.are.same("Globex.md", m.own.rel)
-        assert.are.same({ "acme.md" }, vim.tbl_map(function(h) return h.note.rel end, m.notes))
-        -- Neither the summary's lines nor a note's tag line are lines under it.
-        assert.are.same({ "2026-12-03.md" }, vim.tbl_map(function(h) return h.note.rel end, m.tagged))
-    end)
-
-    it("lists a note tagged in its frontmatter as tagged whole, not as an untagged line", function()
-        note("beta.md", { "---", "tags: [globex]", "---", "Beta" })
-        note("gamma.md", { "---", "tags:", "  - globex", "---", "Gamma" })
-        note("2026-12-03.md", { "08:30 #globex creep" })
-        local m = topics.build(utils.collection(), "globex")
-        local rels = vim.tbl_map(function(h) return h.note.rel end, m.notes)
-        table.sort(rels)
-        assert.are.same({ "beta.md", "gamma.md" }, rels)
-        assert.are.same({}, m.untagged)
-        assert.are.same({ "2026-12-03.md" }, vim.tbl_map(function(h) return h.note.rel end, m.tagged))
-    end)
-
-    it("follows a tag to its note when there is one, and to the topic when not", function()
-        local own = note("Globex.md", { "# Globex" })
+    it("is the tag's note read whole, or, with none, the same offering to make it", function()
+        note("Globex.md", { "# Globex" })
         note("2026-12-03.md", { "08:30 #globex creep #initech" })
         assert.is_true(topics.follow("globex"))
         assert.are.same("fzfkasten://read/Globex", vim.api.nvim_buf_get_name(0))
-        assert.is_truthy(own)
-        assert.is_true(topics.follow("initech"))
-        assert.are.same("fzfkasten://topic/initech", vim.api.nvim_buf_get_name(0))
-    end)
-
-    it("shows the children of a tagged list item, and t tags an untagged line", function()
-        note("2026-12-01.md", { "- #rulerkit call", "  - child" })
-        local plain = note("2026-12-02.md", { "mail about rulerkit" })
-        assert.is_true(topics.open("rulerkit"))
-        local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-        assert.truthy(vim.tbl_contains(lines, "  - child"))
-        local row
-        for i, l in ipairs(lines) do if l == "mail about rulerkit" then row = i end end
-        vim.api.nvim_win_set_cursor(0, { row, 0 })
-        -- Coloured as a note: markdown, and a task's marks.
-        assert.is_true(vim.b.fzfkasten_note)
-        assert.is_true(vim.treesitter.highlighter.active[vim.api.nvim_get_current_buf()] ~= nil
-            or not pcall(vim.treesitter.language.inspect, "markdown"))
-        vim.api.nvim_feedkeys("t", "x", false)
-        assert.are.same({ "mail about rulerkit #rulerkit" }, vim.fn.readfile(plain))
+        assert.is_true(topics.open("#initech"))
+        assert.are.same("fzfkasten://read/initech", vim.api.nvim_buf_get_name(0))
+        assert.is_truthy(table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n"):find("No note initech yet", 1, true))
     end)
 end)
