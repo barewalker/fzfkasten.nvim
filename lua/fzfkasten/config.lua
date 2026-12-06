@@ -602,6 +602,11 @@ M.defaults = {
   -- read the collection. The group is FzfkastenNoteTag.
   highlight_tags = true,
  },
+ -- Colours of your own for fzfkasten's highlight groups, as
+ -- `nvim_set_hl` takes them: { FzfkastenNoteTag = { fg = "#7dcfff", bold = true },
+ -- FzfkastenNoteId = { link = "NonText" } }. Set again after every
+ -- :colorscheme, which would otherwise put the defaults back.
+ highlights = {},
  claude = {
   enabled = false,
   -- Claude Code runs in a pane of a terminal multiplexer, and that is where
@@ -716,6 +721,16 @@ M.options = vim.tbl_deep_extend("force", M.defaults, {})
 -- reads this to say which of the two you are looking at.
 M.configured = false
 
+--- Set the colours given in `highlights`. Not `default`: the groups' own
+--- definitions are, so whichever runs first, these are the ones that stay.
+function M.apply_highlights()
+ for group, spec in pairs(M.options.highlights or {}) do
+  if type(group) == "string" and type(spec) == "table" then
+   pcall(vim.api.nvim_set_hl, 0, group, spec)
+  end
+ end
+end
+
 function M.setup(user_opts)
  -- Deep so a user table naming one field of a nested option keeps the rest.
  M.options = vim.tbl_deep_extend("force", M.defaults, user_opts or {})
@@ -728,6 +743,12 @@ function M.setup(user_opts)
   vim.notify("[Fzfkasten] 'home' directory is not configured!", vim.log.levels.ERROR)
   return
  end
+
+ M.apply_highlights()
+ vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("fzfkasten-highlights", { clear = true }),
+  callback = M.apply_highlights,
+ })
 
  if M.options.note_buffer.highlight_tags ~= false then
   require('fzfkasten.tag_highlight').enable()

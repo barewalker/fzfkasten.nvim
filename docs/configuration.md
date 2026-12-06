@@ -169,6 +169,36 @@ but only after reading the whole collection, a second or two late. The group
 is `FzfkastenNoteTag`, linked to `@constant` (where marksman's tag colour
 ends up); `note_buffer.highlight_tags = false` turns it off.
 
+Tasks are coloured in notes the way the task list colours them: the priority
+`(A)`, `due:` by how near it is, the `done:` / `cancelled:` stamps, `@context`
+and the `^id`. The task list's preview gets the same.
+
+### Colours
+
+Every colour is a highlight group, linked to a standard one by default. Give
+your own in `highlights`; they are set again after every `:colorscheme`, which
+would otherwise put the defaults back:
+
+```lua
+require("fzfkasten").setup({
+  highlights = {
+    FzfkastenNoteTag = { fg = "#7dcfff", bold = true },
+    FzfkastenOverdue = { fg = "#ffffff", bg = "#db4b4b" },
+    FzfkastenNoteId = { link = "NonText" },
+  },
+})
+```
+
+| Group | What | Default link |
+|---|---|---|
+| `FzfkastenNoteTag` | `#tag` in a note | `@constant` |
+| `FzfkastenPriorityA` / `B` / `C` | `(A)` `(B)` `(C)`, in notes and the task list | `DiagnosticError` / `Warn` / `Info` |
+| `FzfkastenOverdue` / `DueToday` / `Due` / `DueLater` | `due:` gone, today, within a week, later | `Error` / `WarningMsg` / `Constant` / `Comment` |
+| `FzfkastenNoteStamp` | `done:`, `cancelled:` and other dated stamps | `Comment` |
+| `FzfkastenNoteContext` | `@context` | `Identifier` |
+| `FzfkastenNoteId` | `^id` | `Comment` |
+| `FzfkastenTag` | a tag in the task list | `Special` |
+
 Turn either off in `setup`:
 
 ```lua
