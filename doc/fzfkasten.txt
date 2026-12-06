@@ -299,7 +299,12 @@ COMMANDS
   context_lines = 8,
   highlight = true, height = 0.4, fold_keys = true,
   ignore_dirs = { "templates" }, keys = { open = { "<CR>", "gf" },
-  link = "gl", undo = "u", close = "q" }, labels = { ... } }.
+  link = "gl", undo = "u", close = "q",
+  pass = { "<S-h>", "<S-l>", "[b", "]b" } }, labels = { ... } }.
+  The opened references go with their note until closed by hand (q, zk at
+  the top, :close): going to another buffer puts them away, coming back to
+  the note opens them again as they were. They are no tab of their own;
+  keys.pass are pressed in the note's window.
   Highlight groups: FzfkastenRefSection, FzfkastenRefNote, FzfkastenRefBorder,
   FzfkastenRefContext, FzfkastenRefText, FzfkastenRefMention.
 - FzfKastenReferencesToggle: Fold or unfold the references under the notes in
