@@ -139,7 +139,8 @@ M.defaults = {
      -- Look for mentions of a note named by a date alone (2026-12-06,
      -- 2026-W49) too. Off: such a date is mostly a due date or a stamp.
      unlinked_dates = false,
-     -- At most this many mentions listed.
+     -- At most this many mentions drawn under the note; the note read whole
+     -- (:FzfKastenRead) lists them all.
      max_unlinked = 200,
      -- Lines nested under a linking line shown with it. 0 for all.
      context_lines = 8,

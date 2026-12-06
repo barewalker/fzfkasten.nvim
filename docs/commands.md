@@ -12,9 +12,9 @@ Fzfkasten provides several commands for managing your Zettelkasten notes:
 
 *   **`:FzfKastenFindDailyNotes`** / **`:FzfKastenFindWeeklyNotes`**: Open an `fzf-lua` picker over just the existing daily / weekly notes. `:FzfKastenLog` covers both with a preview and the ability to create, so these are mostly superseded, but they remain for browsing a single kind.
 
-*   **`:FzfKastenTopic [tag]`**: Every line under a `#tag`, newest day first — see [Topics and tags](topics.md). `gf` on a `#tag` with no note of its own opens the same.
+*   **`:FzfKastenTopic [tag]`**: The topic of a `#tag`: its note read whole with the notes and lines filed under it, or, with no note yet, the same offering to make it — see [Topics and tags](topics.md). With no argument, the tag under the cursor, else a list. `gf` on a `#tag` opens the same.
 
-*   **`:FzfKastenRead [note]`**: This note (or the one named) read whole: its lines and, under them, what refers to it, in one buffer the cursor goes through — see [Links](links.md#reading-a-note-whole). `gf` on a `#tag` whose note exists opens the same.
+*   **`:FzfKastenRead [note]`**: This note (or the one named) read whole: its lines and, under them, what refers to it, in one buffer the cursor goes through — see [Links](links.md#reading-a-note-whole). `t` / `L` on a mention tag it / link it.
 *   **`:FzfKastenTagTidy`**: Tags that look like one tag written differently, and rewriting a group to one spelling — see [Topics and tags](topics.md).
 
 *   **`:FzfKastenSearchByTag`**: First presents a list of all unique tags in your Zettelkasten, then displays notes containing the selected tag.

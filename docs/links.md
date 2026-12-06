@@ -199,15 +199,22 @@ The references under a note are drawn below its last line, where the cursor
 cannot go: they are for a glance while writing. To read a note with what has
 gathered under it — a subject's note, say — open it whole with
 `:FzfKastenRead` (this note; `:FzfKastenRead Atlas` for another), or *Read this
-note whole* in the panel. `gf` on a `#tag` whose note exists opens it this way.
+note whole* in the panel. `gf` on a `#tag` opens its note this way (see
+[Topics](topics.md#a-topic-and-the-topics-note)).
 
-The note's lines and its references are then one buffer: move through it from
-top to bottom, search it, yank from it, fold its sections with `za`.
+The note's lines and its references are then one buffer, the references laid
+out exactly as they are drawn under the note: move through it from top to
+bottom, search it, yank from it, fold its sections with `za`. Above the note, a
+line says how many lines refer to it, over which days, and the tags they carry
+along. Every mention is listed, not only the `max_unlinked` drawn under the
+note.
 
 | Key | |
 |---|---|
 | `<CR>` | open the line where it is written: one of the note's lines in the note, a reference in its own note |
 | `gf` | follow the link or tag under the cursor; anywhere else, as `<CR>` |
+| `t` / `L` | on a mention: add the note's name as a tag / make it a link |
+| `u` | undo the last `t` or `L` |
 | `R` | look the references up again |
 | `q` | back to the buffer you came from |
 

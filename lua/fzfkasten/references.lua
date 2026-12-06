@@ -405,7 +405,10 @@ function M.build(name, self_rel, hits, read)
         if lines_of[rel] == nil then lines_of[rel] = read(rel) or false end
         return lines_of[rel] or {}
     end
-    local cap = tonumber(o.max_unlinked) or 200
+    -- All of them are kept, for the note read whole; `max_unlinked` is how
+    -- many are drawn under the note. This is only a guard against a name
+    -- found everywhere.
+    local cap = math.max(tonumber(o.max_unlinked) or 200, 5000)
 
     for _, hit in ipairs(hits) do
         if hit.rel ~= self_rel then
@@ -745,14 +748,26 @@ function M.hint()
     return ("zj (on the last line) steps in · %s reads the note and these as one"):format(read_key())
 end
 
---- The virtual lines drawn under a note.
+--- The virtual lines drawn under a note. At most `max_unlinked` mentions:
+--- the rest are counted, to be read in the note read whole.
 function M.virt_lines(model, width)
     local virt = { { { "", "Normal" } } }
     local hint = M.hint()
     if hint then
         virt[#virt + 1] = fit({ { "   " .. hint, "FzfkastenRefContext" } }, width)
     end
+    local max = tonumber(options().max_unlinked) or 200
+    local mentions, left = 0, 0
     for _, row in ipairs(visible(model)) do
+        if row.role == "mention" then
+            mentions = mentions + 1
+        end
+        local over = row.role == "mention" and mentions > max
+            or row.kind == "group" and row.key:sub(1, 9) == "unlinked\0" and mentions >= max
+        if over then
+            if row.role == "mention" then left = left + 1 end
+            goto continue
+        end
         local closed = row.kind ~= "line" and collapsed(model.name, row)
         local mark = closed and "▸ " or "▾ "
         if row.kind == "section" then
@@ -766,6 +781,11 @@ function M.virt_lines(model, width)
             vim.list_extend(chunks, chunks_of(row.text, row.marks or {}, line_base(row)))
             virt[#virt + 1] = fit(chunks, width)
         end
+        ::continue::
+    end
+    if left > 0 then
+        virt[#virt + 1] = fit({ { ("     … %d more: %s shows them all"):format(left, read_key()),
+            "FzfkastenRefContext" } }, width)
     end
     return virt
 end
@@ -1376,7 +1396,7 @@ function M.enable()
     M.refresh()
 end
 
-M._test = { ns = ns, cache = cache, state = state, views = views }
+M._test = { ns = ns, cache = cache, state = state, views = views, running = running }
 
 M.note_day = note_day
 M.opening = opening
