@@ -316,11 +316,16 @@ end
 --- name, and the lines naming it without either. Each is `{ note, lnum }`.
 function M.build(collection, key)
     key = key:lower():gsub("^#", "")
-    local tagged, untagged = {}, {}
+    local tagged, untagged, notes, own = {}, {}, {}, nil
     local entry = { key = key, forms = {} }
     local refs = require('fzfkasten.references')
     for _, note in ipairs(collection) do
-        for lnum, line in pairs(note.lines) do
+        -- The note named for the topic is its summary: shown as the topic's
+        -- note, not cut up into lines.
+        local is_own = note_name(note):lower() == key
+        if is_own then own = own or note end
+        local listed = false
+        for lnum, line in pairs(is_own and {} or note.lines) do
             local has = false
             for _, t in ipairs(M.tags_in(line)) do
                 if t.name:lower() == key then
@@ -328,7 +333,13 @@ function M.build(collection, key)
                     entry.forms[t.name] = (entry.forms[t.name] or 0) + 1
                 end
             end
-            if has or links_to_key(line, key) then
+            if has and refs.note_tag(note.lines, lnum, key) then
+                -- The whole note is tagged: listed once, by name.
+                if not listed then
+                    listed = true
+                    notes[#notes + 1] = { note = note, lnum = lnum }
+                end
+            elseif has or links_to_key(line, key) then
                 tagged[#tagged + 1] = { note = note, lnum = lnum }
             elseif #key >= 3 and not is_date_name(key) and note_name(note):lower() ~= key
                 and #refs.mentions(line, key) > 0 then
@@ -347,6 +358,7 @@ function M.build(collection, key)
     end
     table.sort(tagged, order)
     table.sort(untagged, order)
+    table.sort(notes, order)
     entry.tag = next(entry.forms) and main_form(entry) or key
     -- What else is on these lines, for narrowing a subject down.
     local along = {}
@@ -366,7 +378,8 @@ function M.build(collection, key)
         if a.count ~= b.count then return a.count > b.count end
         return a.form < b.form
     end)
-    return { key = key, tag = entry.tag, forms = entry.forms, tagged = tagged, untagged = untagged, with = with }
+    return { key = key, tag = entry.tag, forms = entry.forms, tagged = tagged, untagged = untagged,
+        with = with, notes = notes, own = own }
 end
 
 local views = {} -- buf -> { model, rows }
@@ -404,6 +417,27 @@ local function render(buf, model)
         put("Along with: " .. table.concat(w, " · "), nil, "Comment")
     end
     put("<CR> open the line · t tag an untagged line · u undo · q close", nil, "Comment")
+    put("", nil)
+    if model.own then
+        put(("▶ The note %s — <CR> to open it, to read and write the summary"):format(note_name(model.own)),
+            { kind = "own", note = model.own, lnum = 1 }, "Directory")
+    else
+        put(("▶ No note #%s yet — <CR> here to make one, to write a summary over these lines"):format(model.tag),
+            { kind = "own" }, "Comment")
+    end
+    if #model.notes > 0 then
+        put("", nil)
+        put(("── Notes tagged #%s (%d) ──"):format(model.tag, #model.notes), nil, "Title")
+        local refs = require('fzfkasten.references')
+        for _, h in ipairs(model.notes) do
+            local lines = {}
+            for j = 1, #h.note.lines do lines[j] = h.note.lines[j] or "" end
+            put("## " .. note_name(h.note), { note = h.note, lnum = 1 }, "Directory")
+            for _, j in ipairs(refs.opening(lines, 1)) do
+                put(lines[j], { note = h.note, lnum = j })
+            end
+        end
+    end
 
     local function section(hits, kind)
         local current
@@ -421,6 +455,10 @@ local function render(buf, model)
                 end
             end
         end
+    end
+    if #model.tagged > 0 then
+        put("", nil)
+        put(("── Lines under #%s (%d) ──"):format(model.tag, #model.tagged), nil, "Title")
     end
     section(model.tagged, "tagged")
     if #model.untagged > 0 then
@@ -464,8 +502,12 @@ local function map_keys(buf)
         vim.keymap.set("n", lhs, fn, { buffer = buf, nowait = true, desc = desc })
     end
     local function open()
-        local row = row_here(buf)
+        local row, view = row_here(buf)
         if not row then return end
+        if row.kind == "own" and not row.note then
+            require('fzfkasten.pickers').create_note(view.model.tag)
+            return
+        end
         require('fzfkasten.buffer').edit(row.note.path)
         pcall(vim.api.nvim_win_set_cursor, 0, { row.lnum, 0 })
         vim.cmd("normal! zv")
@@ -500,7 +542,7 @@ end
 --- Open the topic of `tag` (with or without #) in this window.
 function M.open(tag)
     local model = M.build(utils.collection(), tag)
-    if #model.tagged == 0 and #model.untagged == 0 then
+    if #model.tagged == 0 and #model.untagged == 0 and #model.notes == 0 and not model.own then
         vim.notify("[Fzfkasten] Nothing is filed under #" .. model.key, vim.log.levels.INFO)
         return false
     end
@@ -525,6 +567,32 @@ function M.open(tag)
     vim.wo.foldenable = false
     vim.api.nvim_win_set_cursor(0, { 1, 0 })
     return true
+end
+
+--- The note named for `tag` (any case), or nil.
+function M.note_for(tag)
+    local embed = require('fzfkasten.embed')
+    local exact = embed.notes_named(tag)[1]
+    if exact then
+        return exact
+    end
+    local key = tag:lower()
+    for _, path in ipairs(embed.list_now()) do
+        if vim.fn.fnamemodify(path, ":t:r"):lower() == key then
+            return path
+        end
+    end
+end
+
+--- Where a #tag leads: its note, when there is one (what you wrote over the
+--- topic, with the topic's lines gathered under it); else the topic itself.
+function M.follow(tag)
+    local path = M.note_for(tag)
+    if path then
+        require('fzfkasten.buffer').edit(path)
+        return true
+    end
+    return M.open(tag)
 end
 
 --- The tag under the cursor (without #), or nil.
