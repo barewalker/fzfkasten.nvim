@@ -619,13 +619,13 @@ local function fold_by_headings(buf)
     local function apply()
         local win = vim.api.nvim_get_current_win()
         if vim.api.nvim_win_get_buf(win) ~= buf then return end
-        vim.wo[win].foldmethod = "expr"
-        vim.wo[win].foldexpr = "v:lua.require'fzfkasten.week'.foldexpr()"
-        vim.wo[win].foldenable = true
+        vim.wo[win][0].foldmethod = "expr"
+        vim.wo[win][0].foldexpr = "v:lua.require'fzfkasten.week'.foldexpr()"
+        vim.wo[win][0].foldenable = true
         -- Open to begin with: the digest is read down first and folded to
         -- taste, and a buffer that opens as a list of closed headings has
         -- hidden what it was opened for.
-        vim.wo[win].foldlevel = 99
+        vim.wo[win][0].foldlevel = 99
     end
     apply()
     vim.api.nvim_create_autocmd("BufWinEnter", {
