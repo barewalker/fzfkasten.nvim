@@ -6,9 +6,11 @@ A journal is written by the day and read back by subject. Tag the day's lines
 ## A topic, and the topic's note
 
 `gf` on a `#northwind` opens the note named `northwind` when there is one (any
-case): what you wrote about the subject, with every line tagged or linked to it
-gathered under it as its references (see [Links](links.md#references-under-a-note)).
-Nothing written there needs tagging: being in that note is being in the topic.
+case), read whole: what you wrote about the subject, and under it every line
+tagged or linked to it and every note tagged with it, in one buffer to move,
+search and yank through (see [Reading a note whole](links.md#reading-a-note-whole)).
+`<CR>` on the note's own lines takes you into the note to write. Nothing
+written there needs tagging: being in that note is being in the topic.
 
 When there is no such note yet, `gf` opens the topic buffer below, whose first
 entry makes the note: `<CR>` on "No note #northwind yet" creates it from the

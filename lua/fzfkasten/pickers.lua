@@ -855,6 +855,9 @@ local function panel_items()
     add("Topic: every line under a #tag", function() require('fzfkasten.topics').command() end)
     add("Tidy tags: make tags written two ways one", function() require('fzfkasten.topics').tidy() end)
     add("Notes by tag", M.search_by_tag)
+    add("Read this note whole, with its references in one buffer", function()
+        require('fzfkasten.reading').open()
+    end)
     add("References of this note (zj below the last fold)", function()
         if not require('fzfkasten.references').enter() then
             vim.notify("[Fzfkasten] Nothing refers to this note", vim.log.levels.INFO)
@@ -1168,6 +1171,8 @@ end
 
 -- Intended to be mapped to `gf` in note buffers: follow the wikilink under the
 -- cursor, falling back to Vim's built-in `gf` when there is none.
+M.link_under_cursor = function() return link_under_cursor() end
+
 function M.goto_link()
     local under = link_under_cursor()
     if under and under ~= "" then

@@ -145,6 +145,10 @@ M.defaults = {
      context_lines = 8,
      -- Colour the lines as markdown, as an embed is.
      highlight = true,
+     -- A line at their top saying how to move into them (zj) and how to read
+     -- the note whole with them (the key mapped to :FzfKastenRead). A string
+     -- to say it your way, false for none.
+     hint = true,
      -- Share of the note's window the references take when opened.
      height = 0.4,
      -- zj / zM / zR in a note reach the references. false leaves them alone;
