@@ -250,6 +250,19 @@ have read, and it stays one line. Sections are folded alike in every note (close
 the mentions once and they stay closed); a note's own groups are remembered per
 note, for the session.
 
+**The opened references go with their note** until you close them (`q`, `zk`
+at the top, `:close`). Go to another buffer — from the note's window or from
+the references, with a bufferline's `<S-h>`/`<S-l>`, `:b`, or `<CR>` on a row —
+and the split is put away, the buffer you went to shown in the note's window.
+Come back to the note (`<C-o>`, the bufferline, `:b`) and the split opens again
+as you left it: the same height, folds and row, the cursor in the window it was
+in. Open a row, read it, `<C-o>`, and go on down the references.
+
+They are not a tab of their own: a bufferline lists the note only. The keys
+that go to another buffer, pressed in the references, are pressed in the note's
+window (`references.keys.pass`, by default `<S-h>`, `<S-l>`, `[b`, `]b` when
+they are mapped), so they work there as they do in the note.
+
 `zj`, `zM` and `zR` are mapped in note buffers only, and only add to what they
 already do: `zj` goes into the references only where Vim's `zj` has no fold to
 go to, and `zM`/`zR` first run whatever they ran before (a folding plugin's
@@ -288,7 +301,8 @@ references = {
   height = 0.4,               -- share of the note's window, opened
   fold_keys = true,           -- zj / zM / zR reach the references
   ignore_dirs = { "templates" },
-  keys = { open = { "<CR>", "gf" }, link = "gl", undo = "u", close = "q" },
+  keys = { open = { "<CR>", "gf" }, link = "gl", undo = "u", close = "q",
+    pass = { "<S-h>", "<S-l>", "[b", "]b" } },
   labels = { notes = "Notes tagged", linked = "Linked references", unlinked = "Unlinked mentions" },
 },
 ```

@@ -994,6 +994,27 @@ local function close_view(view)
     end
 end
 
+-- The references opened under a note go with the note: leave the note (for
+-- another buffer, or to a line the references lead to) and they are put away;
+-- come back to it and they open again as they were, the same height, the
+-- same folds, the cursor where it was and in the window it was in. Only
+-- closing them by hand (q, zk at the top, :close) forgets them.
+local parked = {} -- note buf -> { height, cursor, focus = "refs"|"note" }
+
+local function park(view, focus)
+    if not (view.win and vim.api.nvim_win_is_valid(view.win)) then
+        return
+    end
+    parked[view.note_buf] = {
+        height = vim.api.nvim_win_get_height(view.win),
+        cursor = vim.api.nvim_win_get_buf(view.win) == view.buf and vim.api.nvim_win_get_cursor(view.win)
+            or view.last_cursor,
+        focus = focus,
+    }
+    view.parking = true
+    close_view(view)
+end
+
 --- Back up into the note.
 function M.leave()
     for _, view in pairs(views) do
@@ -1031,7 +1052,9 @@ local function jump()
     end
     local path = utils.join_path(config.options.home, row.rel)
     local note_win = view.note_win
-    close_view(view)
+    -- Put away, not closed: back in the note (<C-o>), they open again with
+    -- the cursor on this row, to go on down the references.
+    park(view, "refs")
     if vim.api.nvim_win_is_valid(note_win) then
         vim.api.nvim_set_current_win(note_win)
     end
@@ -1122,9 +1145,24 @@ local function key_list(v)
 end
 
 local function map_view_keys(view)
-    local keys = vim.tbl_extend("force", { open = { "<CR>", "gf" }, link = "gl", undo = "u", close = "q" }, options().keys or {})
+    local keys = vim.tbl_extend("force", { open = { "<CR>", "gf" }, link = "gl", undo = "u", close = "q",
+        pass = { "<S-h>", "<S-l>", "[b", "]b" } }, options().keys or {})
     local function map(mode, lhs, fn, desc)
         vim.keymap.set(mode, lhs, fn, { buffer = view.buf, nowait = true, silent = true, desc = desc })
+    end
+    -- The keys that go to another buffer, pressed here, are pressed in the
+    -- note's window: this buffer is no tab of its own, so a bufferline would
+    -- not know where to go from it. Only a key mapped globally is passed.
+    for _, lhs in ipairs(key_list(keys.pass)) do
+        if vim.fn.maparg(lhs, "n") ~= "" or next(vim.fn.maparg(lhs, "n", false, true)) ~= nil then
+            map("n", lhs, function()
+                if not vim.api.nvim_win_is_valid(view.note_win) then return end
+                view.passing = true
+                vim.api.nvim_set_current_win(view.note_win)
+                vim.api.nvim_feedkeys(vim.keycode(lhs), "mx", false)
+                view.passing = false
+            end, "Fzfkasten: as in the note's window")
+        end
     end
     for _, lhs in ipairs(key_list(keys.open)) do
         map("n", lhs, jump, "Fzfkasten: open the line this row stands for")
@@ -1192,7 +1230,8 @@ local augroup
 
 --- Go down into the references of the note in `note_win` (the current window
 --- by default). Returns whether there were any to go into.
-function M.enter(note_win)
+function M.enter(note_win, opts)
+    opts = opts or {}
     note_win = note_win or vim.api.nvim_get_current_win()
     local note_buf = vim.api.nvim_win_get_buf(note_win)
     local existing = views[note_buf]
@@ -1206,10 +1245,10 @@ function M.enter(note_win)
     end
 
     local buf = vim.api.nvim_create_buf(false, true)
-    -- Listed while open, so a bufferline shows it as a tab like the rest
-    -- (`:e #` would list it anyway, and it would then appear only after).
-    -- Closed, it is wiped and its tab goes.
-    vim.bo[buf].buflisted = true
+    -- Not listed: it is part of the note's tab, not a tab of its own. The
+    -- keys that go to another buffer are passed to the note's window
+    -- (keys.pass), so they work from here as from the note.
+    vim.bo[buf].buflisted = false
     vim.bo[buf].bufhidden = "wipe"
     vim.bo[buf].swapfile = false
     pcall(vim.api.nvim_buf_set_name, buf, "fzfkasten://references/" .. model.name)
@@ -1220,6 +1259,7 @@ function M.enter(note_win)
     local share = tonumber(options().height) or 0.4
     local height = math.max(3, math.floor(vim.api.nvim_win_get_height(note_win) * share))
     height = math.min(height, #model.rows)
+    height = tonumber(opts.height) or height
     view.win = vim.api.nvim_open_win(buf, true, { split = "below", win = note_win, height = math.max(height, 1) })
     set_window_options(view.win)
     -- A folding plugin that attaches to every buffer would fold this one by
@@ -1230,8 +1270,16 @@ function M.enter(note_win)
     views[note_buf] = view
     vim.api.nvim_buf_clear_namespace(note_buf, ns, 0, -1)
     map_view_keys(view)
+    -- Where the cursor was, for when the window has already gone on to
+    -- another buffer by the time the references are put away.
+    vim.api.nvim_create_autocmd("CursorMoved", {
+        group = augroup,
+        buffer = buf,
+        callback = function() view.last_cursor = vim.api.nvim_win_get_cursor(0) end,
+    })
     apply_folds(view)
-    pcall(vim.api.nvim_win_set_cursor, view.win, { 1, 0 })
+    pcall(vim.api.nvim_win_set_cursor, view.win, opts.cursor or { 1, 0 })
+    parked[note_buf] = nil
 
     vim.api.nvim_create_autocmd("WinClosed", {
         group = augroup,
@@ -1352,12 +1400,18 @@ function M.enable()
                     local win, note_win = view.win, view.note_win
                     if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_is_valid(note_win)
                         and win ~= note_win and vim.api.nvim_win_get_buf(win) == ev.buf then
+                        parked[note_buf] = { height = vim.api.nvim_win_get_height(win), cursor = view.last_cursor,
+                            focus = "refs" }
                         local went = ev.buf
                         vim.schedule(function()
                             if not (vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_is_valid(note_win)
                                 and vim.api.nvim_buf_is_valid(went)) then
+                                -- The note's window was closed meanwhile (:only):
+                                -- nothing left to come back to.
+                                parked[note_buf] = nil
                                 return
                             end
+                            view.parking = true
                             vim.api.nvim_win_set_buf(note_win, went)
                             pcall(vim.api.nvim_win_close, win, false)
                             if vim.api.nvim_win_is_valid(note_win) then
@@ -1368,17 +1422,48 @@ function M.enable()
                     else
                         vim.schedule(function() draw(note_buf) end)
                     end
-                elseif not vim.api.nvim_win_is_valid(view.note_win)
-                    or vim.api.nvim_win_get_buf(view.note_win) ~= note_buf then
+                elseif not vim.api.nvim_win_is_valid(view.note_win) then
                     close_view(view)
+                elseif vim.api.nvim_win_get_buf(view.note_win) ~= note_buf then
+                    -- The note's window went on to another buffer: put the
+                    -- references away until the note is back.
+                    local from_refs = view.passing or vim.api.nvim_get_current_win() == view.win
+                    park(view, from_refs and "refs" or "note")
                 end
             end
             if is_note(ev.buf) then
                 map_note_keys(ev.buf)
                 draw(ev.buf)
                 M.fetch(vim.api.nvim_buf_get_name(ev.buf), function() draw(ev.buf) end)
+                -- Back to a note whose references were put away: open them
+                -- again as they were.
+                local p = parked[ev.buf]
+                if p and not views[ev.buf] then
+                    local back_buf = ev.buf
+                    vim.schedule(function()
+                        local win = vim.api.nvim_get_current_win()
+                        if vim.api.nvim_win_get_buf(win) ~= back_buf then
+                            win = vim.fn.win_findbuf(back_buf)[1]
+                        end
+                        if not win or parked[back_buf] ~= p or views[back_buf] then
+                            return
+                        end
+                        if M.enter(win, { height = p.height, cursor = p.cursor }) then
+                            if p.focus == "note" then
+                                vim.api.nvim_set_current_win(win)
+                            end
+                        else
+                            parked[back_buf] = nil -- nothing refers to it any more
+                        end
+                    end)
+                end
             end
         end,
+    })
+    -- A note gone from the buffer list: nothing to come back to.
+    vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
+        group = augroup,
+        callback = function(ev) parked[ev.buf] = nil end,
     })
     -- The note's window closed: its references go with it.
     vim.api.nvim_create_autocmd("WinClosed", {
@@ -1426,7 +1511,7 @@ function M.enable()
     M.refresh()
 end
 
-M._test = { ns = ns, cache = cache, state = state, views = views, running = running }
+M._test = { ns = ns, cache = cache, state = state, views = views, running = running, parked = parked }
 
 M.note_day = note_day
 M.opening = opening

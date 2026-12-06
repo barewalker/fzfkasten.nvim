@@ -164,8 +164,13 @@ M.defaults = {
        link = "gl",
        undo = "u",              -- put back what the last link (or task key) rewrote
        close = "q",             -- back up into the note
+       -- Keys that go to another buffer, pressed in the references, are
+       -- pressed in the note's window: the references are part of the note's
+       -- tab, not a tab of their own. Passed only when mapped globally.
+       pass = { "<S-h>", "<S-l>", "[b", "]b" },
      },
      labels = {
+       notes = "Notes tagged",
        linked = "Linked references",
        unlinked = "Unlinked mentions",
      },

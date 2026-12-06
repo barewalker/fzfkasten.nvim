@@ -326,7 +326,8 @@ describe("going down into the references", function()
         vim.cmd("normal zj")
         assert.are_not.equal(note_win, vim.api.nvim_get_current_win())
         assert.are.same("fzfkasten-references", vim.bo.filetype)
-        assert.is_true(vim.bo.buflisted)
+        -- Part of the note's tab, not a tab of its own.
+        assert.is_false(vim.bo.buflisted)
         assert.are.same("Linked references (1)", vim.fn.getline(1))
         -- While it is open, nothing is drawn twice under the note.
         assert.are.same(0, #vim.api.nvim_buf_get_extmarks(vim.api.nvim_win_get_buf(note_win), refs._test.ns, 0, -1, {}))
@@ -365,6 +366,78 @@ describe("going down into the references", function()
         vim.wait(200, function() return #vim.api.nvim_list_wins() == 1 end)
         assert.are.same(1, #vim.api.nvim_list_wins())
         assert.are.same(other, vim.api.nvim_buf_get_name(0))
+    end)
+
+    describe("go with the note", function()
+        local target, other
+        local function wins() return #vim.api.nvim_list_wins() end
+        local function back()
+            vim.cmd("buffer " .. vim.fn.bufnr(target))
+            vim.wait(300, function() return wins() == 2 end)
+        end
+        before_each(function()
+            target = note("Atlas.md", { "only line" })
+            other = note("b.md", { "other" })
+            note("a.md", { "- [[Atlas]] here", "- [[Atlas]] there" })
+            vim.cmd("edit " .. vim.fn.fnameescape(other))
+            open(target)
+            settle()
+        end)
+        after_each(function() pcall(vim.keymap.del, "n", "<S-l>") end)
+
+        it("put away when the note's window goes elsewhere, back as they were with the note", function()
+            local note_win = vim.api.nvim_get_current_win()
+            refs.enter()
+            vim.api.nvim_win_set_height(0, 4)
+            vim.api.nvim_win_set_cursor(0, { 3, 0 })
+            vim.api.nvim_set_current_win(note_win)
+            vim.cmd("buffer " .. vim.fn.bufnr(other))
+            vim.wait(200, function() return wins() == 1 end)
+            assert.are.same(1, wins())
+            back()
+            assert.are.same(2, wins())
+            -- The cursor back in the note's window, where it was.
+            assert.are.same(note_win, vim.api.nvim_get_current_win())
+            local view = refs._test.views[vim.api.nvim_get_current_buf()]
+            assert.are.same(4, vim.api.nvim_win_get_height(view.win))
+            assert.are.same(3, vim.api.nvim_win_get_cursor(view.win)[1])
+        end)
+
+        it("forgotten when closed by hand", function()
+            refs.enter()
+            vim.cmd("normal q")
+            vim.cmd("buffer " .. vim.fn.bufnr(other))
+            vim.cmd("buffer " .. vim.fn.bufnr(target))
+            vim.wait(200)
+            assert.are.same(1, wins())
+        end)
+
+        it("put away when a row is opened, back on that row with the note", function()
+            refs.enter()
+            vim.api.nvim_win_set_cursor(0, { 4, 0 }) -- "- [[Atlas]] there"
+            vim.cmd("execute \"normal \\<CR>\"")
+            assert.are.same(1, wins())
+            assert.is_truthy(vim.api.nvim_buf_get_name(0):find("a.md", 1, true))
+            back()
+            assert.are.same("fzfkasten-references", vim.bo.filetype)
+            assert.are.same(4, vim.fn.line("."))
+        end)
+
+        it("passes the keys that go to another buffer to the note's window", function()
+            -- As a bufferline's next buffer: from a buffer not in the list,
+            -- it does not know where it is and does nothing.
+            vim.keymap.set("n", "<S-l>", function()
+                if vim.bo.buflisted then vim.cmd("bnext") end
+            end)
+            refs.enter()
+            assert.are.same("fzfkasten-references", vim.bo.filetype)
+            vim.api.nvim_feedkeys(vim.keycode("<S-l>"), "x", false)
+            vim.wait(200, function() return wins() == 1 end)
+            assert.are.same(1, wins())
+            assert.are_not.same(target, vim.api.nvim_buf_get_name(0))
+            back()
+            assert.are.same("fzfkasten-references", vim.bo.filetype)
+        end)
     end)
 
     it("sets its window's options for itself alone, leaving the global ones", function()
