@@ -3,9 +3,18 @@
 A journal is written by the day and read back by subject. Tag the day's lines
 (`08:30 #Atlas creep test #northwind`) and a topic gathers them.
 
-## A topic
+## A topic, and the topic's note
 
-`:FzfKastenTopic northwind`, or `gf` on a `#northwind`, or *Topic* in the panel
+`gf` on a `#northwind` opens the note named `northwind` when there is one (any
+case): what you wrote about the subject, with every line tagged or linked to it
+gathered under it as its references (see [Links](links.md#references-under-a-note)).
+Nothing written there needs tagging: being in that note is being in the topic.
+
+When there is no such note yet, `gf` opens the topic buffer below, whose first
+entry makes the note: `<CR>` on "No note #northwind yet" creates it from the
+template, to write a summary over the lines.
+
+`:FzfKastenTopic northwind`, or *Topic* in the panel
 (choose from the tags, the most used first) opens a buffer of every line tagged
 `#northwind` or linking to `[[northwind]]`, newest day first, each under the note
 it is in. A tagged list item brings its sub-items along.
@@ -26,6 +35,10 @@ Along with: #Atlas 10 · #globex 4
 ## 2026-12-02
 09:30 mail to northwind about the spec
 ```
+
+Notes tagged `#northwind` as a whole (a line of tags alone, or `tags:` in the
+frontmatter) are listed by name above the lines, and the topic's own note is
+the first entry, not cut into lines.
 
 Tags are one subject whatever their case (`#UNI`, `#uni`). Lines that name the
 subject but carry no tag — written in a hurry, or before the tag was thought of —

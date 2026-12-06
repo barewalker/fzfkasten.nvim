@@ -1011,6 +1011,10 @@ local function create_note_for_link(name)
     vim.bo.filetype = "markdown"
 end
 
+--- Make the note `name` (from the template, as following a link to a note not
+--- there does) and open it.
+M.create_note = create_note_for_link
+
 -- Put the cursor on the line an id names.
 --
 -- The id answers by itself, so nothing here matches on the text: a task reworded
@@ -1170,7 +1174,7 @@ function M.goto_link()
         open_link_target(under)
     -- A #tag: its topic, every line filed under it.
     elseif require("fzfkasten.topics").tag_under_cursor() then
-        require("fzfkasten.topics").open(require("fzfkasten.topics").tag_under_cursor())
+        require("fzfkasten.topics").follow(require("fzfkasten.topics").tag_under_cursor())
     -- A `[](…)`, a picture, or an address: what it points at, opened on this
     -- side of WSL rather than handed to Windows.
     elseif require("fzfkasten.attach").open_under_cursor() then

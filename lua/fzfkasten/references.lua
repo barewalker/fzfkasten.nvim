@@ -53,6 +53,7 @@ end
 
 local function labels()
     return vim.tbl_extend("force", {
+        notes = "Notes tagged",
         linked = "Linked references",
         unlinked = "Unlinked mentions",
     }, options().labels or {})
@@ -276,6 +277,94 @@ local function colours(texts)
     return marks
 end
 
+--- Whether `line` carries `name` as a #tag (any case).
+function M.tags(line, name)
+    local key = name:lower()
+    for _, t in ipairs(require('fzfkasten.topics').tags_in(line)) do
+        if t.name:lower() == key then
+            return true
+        end
+    end
+    return false
+end
+
+--- Whether line `lnum` of `lines` tags the whole note `name`, rather than
+--- the line: a line of tags and nothing else (a "# Tag" section at the end
+--- of a note), or the `tags:` of its frontmatter (`tags: [a, b]`, `tags: a`,
+--- or a list under it).
+function M.note_tag(lines, lnum, name)
+    local line = lines[lnum] or ""
+    local key = name:lower()
+    local tags = require('fzfkasten.topics').tags_in(line)
+    if #tags > 0 then
+        local rest, has = line, false
+        for i = #tags, 1, -1 do
+            local t = tags[i]
+            has = has or t.name:lower() == key
+            rest = rest:sub(1, t.s - 1) .. rest:sub(t.e + 1)
+        end
+        if has and rest:match("^[%s,;・]*$") then
+            return true
+        end
+    end
+    -- Frontmatter: between a first line of --- and the next ---.
+    if lines[1] ~= "---" or lnum == 1 then
+        return false
+    end
+    for j = 2, lnum - 1 do
+        if lines[j] == "---" then
+            return false
+        end
+    end
+    local function names_in(text)
+        for word in text:gmatch("[^%s,%[%]\"']+") do
+            if word:gsub("^#", ""):lower() == key then
+                return true
+            end
+        end
+        return false
+    end
+    local value = line:match("^tags%s*:(.*)$")
+    if value then
+        return names_in(value)
+    end
+    local item = line:match("^%s*%-%s+(.*)$")
+    if item then
+        for j = lnum - 1, 2, -1 do
+            local l = lines[j]
+            if l:match("^tags%s*:%s*$") then
+                return names_in(item)
+            elseif not l:match("^%s*%-") then
+                return false
+            end
+        end
+    end
+    return false
+end
+
+-- The first lines of what a note says, for showing it as an entry: past its
+-- frontmatter, headings, lines of tags alone and empty list items.
+local function opening(lines, count)
+    local out, start = {}, 1
+    if lines[1] == "---" then
+        for j = 2, #lines do
+            if lines[j] == "---" then start = j + 1; break end
+        end
+    end
+    for j = start, #lines do
+        local l = lines[j]
+        local tags = require('fzfkasten.topics').tags_in(l)
+        local bare = l
+        for i = #tags, 1, -1 do bare = bare:sub(1, tags[i].s - 1) .. bare:sub(tags[i].e + 1) end
+        if not l:match("^%s*$") and not l:match("^#+%s") and not l:match("^%s*[-*+]%s*$")
+            and not bare:match("^[%s,;]*$") then
+            out[#out + 1] = j
+            if #out >= count then break end
+        end
+    end
+    return out
+end
+
 --- Rows for `name`, from the lines of the collection that hold it.
 --- @param name string the note's name
 --- @param self_rel string|nil the note's own path under home, left out
@@ -291,13 +380,29 @@ function M.build(name, self_rel, hits, read)
     local is_date = name:match("^%d%d%d%d%-%d%d%-%d%d$") or name:match("^%d%d%d%d%-W%d%d$")
     local unlinked_on = o.unlinked ~= false and vim.fn.strchars(name) >= min
         and not (is_date and o.unlinked_dates ~= true)
-    local linked, unlinked = {}, {}
-    local n_linked, n_unlinked = 0, 0
+    local linked, unlinked, notes = {}, {}, {}
+    local n_linked, n_unlinked, n_notes = 0, 0, 0
+    local lines_of = {}
+    local function lines(rel)
+        if lines_of[rel] == nil then lines_of[rel] = read(rel) or false end
+        return lines_of[rel] or {}
+    end
     local cap = tonumber(o.max_unlinked) or 200
 
     for _, hit in ipairs(hits) do
         if hit.rel ~= self_rel then
-            if M.links_to(hit.text, name) then
+            local tagged = M.tags(hit.text, name)
+            -- Only a tag, or what could be frontmatter, needs the note read to
+            -- tell whether it tags the whole note.
+            local maybe = tagged or hit.text:match("^tags%s*:") or hit.text:match("^%s*%-%s")
+            local whole = maybe and M.note_tag(lines(hit.rel), hit.lnum, name)
+            if whole then
+                -- Listed once, however many lines tag it.
+                if not notes[hit.rel] then
+                    notes[hit.rel] = true
+                    n_notes = n_notes + 1
+                end
+            elseif tagged or M.links_to(hit.text, name) then
                 linked[hit.rel] = linked[hit.rel] or {}
                 table.insert(linked[hit.rel], hit.lnum)
                 n_linked = n_linked + 1
@@ -315,6 +420,28 @@ function M.build(name, self_rel, hits, read)
     end
     local L = labels()
 
+    -- Notes tagged as a whole: each note by name, with its opening lines.
+    local tagged_notes = {}
+    for rel in pairs(notes) do
+        tagged_notes[#tagged_notes + 1] = { rel = rel }
+    end
+    table.sort(tagged_notes, by_date)
+    if n_notes > 0 then
+        add({ kind = "section", key = "notes", text = ("%s (%d)"):format(L.notes, n_notes) })
+    end
+    for _, g in ipairs(tagged_notes) do
+        local body = lines(g.rel)
+        local first = opening(body, 2)
+        add({ kind = "group", key = "notes\0" .. g.rel, rel = g.rel, lnum = first[1] or 1,
+            text = utils.note_name(g.rel) or g.rel })
+        local texts = {}
+        for i, lnum in ipairs(first) do texts[i] = shown_text(body[lnum]) end
+        local marks = colours(texts)
+        for i, lnum in ipairs(first) do
+            add({ kind = "line", role = "child", rel = g.rel, lnum = lnum, text = texts[i], marks = marks[i] or {} })
+        end
+    end
+
     -- Linked: each line with what it is nested under and what is nested
     -- under it, lines shared between two hits shown once.
     local groups = {}
@@ -326,7 +453,7 @@ function M.build(name, self_rel, hits, read)
         add({ kind = "section", key = "linked", text = ("%s (%d)"):format(L.linked, n_linked) })
     end
     for _, g in ipairs(groups) do
-        local lines = read(g.rel) or {}
+        local lines = lines(g.rel)
         table.sort(g.lnums)
         add({ kind = "group", key = "linked\0" .. g.rel, rel = g.rel, lnum = g.lnums[1],
             text = utils.note_name(g.rel) or g.rel })
@@ -386,7 +513,7 @@ function M.build(name, self_rel, hits, read)
         end
     end
 
-    return { name = name, linked = n_linked, unlinked = n_unlinked, rows = rows }
+    return { name = name, notes = n_notes, linked = n_linked, unlinked = n_unlinked, rows = rows }
 end
 
 -- ---------------------------------------------------------------------------
@@ -395,7 +522,7 @@ end
 -- Sections are folded alike in every note: close the unlinked mentions once
 -- and they stay closed. A note's own groups are remembered per note. Held for
 -- the session only.
-local state = { sections = { linked = false, unlinked = true }, groups = {} }
+local state = { sections = { notes = false, linked = false, unlinked = true }, groups = {} }
 
 local function collapsed(name, row)
     if row.kind == "section" then
@@ -1055,6 +1182,7 @@ end
 --- Fold (true) or unfold (false) the references of every note, as zM and zR
 --- do. Unfolding opens every note's groups too, as zR opens every fold.
 function M.fold_all(close)
+    state.sections.notes = close
     state.sections.linked = close
     state.sections.unlinked = close
     if not close then
@@ -1072,6 +1200,7 @@ end
 --- go. For a key of its own when zM and zR are more than you want.
 function M.toggle()
     local close = not state.sections.linked
+    state.sections.notes = close
     state.sections.linked = close
     state.sections.unlinked = close or state.sections.unlinked
     M.redraw()
@@ -1186,5 +1315,6 @@ end
 M._test = { ns = ns, cache = cache, state = state, views = views }
 
 M.note_day = note_day
+M.opening = opening
 
 return M

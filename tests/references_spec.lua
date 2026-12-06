@@ -174,6 +174,63 @@ describe("building the rows", function()
             { { rel = "a.md", lnum = 1, text = "see 2026-11-18 visit notes" } }, read).unlinked)
     end)
 
+    -- rg's hits for a name are every line holding it: build them from files.
+    local function from(files, name)
+        local hits = {}
+        for rel, lines in pairs(files) do
+            for lnum, text in ipairs(lines) do
+                if text:lower():find(name:lower(), 1, true) then
+                    hits[#hits + 1] = { rel = rel, lnum = lnum, text = text }
+                end
+            end
+        end
+        return refs.build(name, name .. ".md", hits, function(rel) return files[rel] end)
+    end
+    local function groups(model, section)
+        local out, current = {}, nil
+        for _, row in ipairs(model.rows) do
+            if row.kind == "section" then current = row.key end
+            if row.kind == "group" and current == section then out[#out + 1] = row.text end
+        end
+        table.sort(out)
+        return out
+    end
+
+    it("takes a line tagged with the name as a reference, and a #tag-name or a word in a tag not", function()
+        local model = from({
+            ["2026-12-03.md"] = { "08:30 #Atlas creep #globex" },
+            ["2026-12-04.md"] = { "09:00 #Atlas-lab tidy", "10:00 #atlas demo" },
+        }, "Atlas")
+        assert.are.same(2, model.linked)
+        assert.are.same({ "2026-12-03", "2026-12-04" }, groups(model, "linked"))
+        assert.are.same(0, model.unlinked)
+    end)
+
+    it("lists a note tagged as a whole once, by name, apart from the tagged lines", function()
+        local model = from({
+            ["globex.md"] = { "# globex", "Friction tests for the cover film.", "", "# Tag", "#Atlas #customer" },
+            ["acme.md"] = { "---", "title: acme", "tags: [Atlas, demo]", "---", "Acme notes" },
+            ["initech.md"] = { "---", "tags:", "  - other", "  - atlas", "---", "Initech" },
+            ["2026-12-03.md"] = { "08:30 #Atlas creep" },
+            ["Atlas.md"] = { "# Atlas", "#Atlas" },
+        }, "Atlas")
+        assert.are.same(3, model.notes)
+        assert.are.same({ "acme", "globex", "initech" }, groups(model, "notes"))
+        assert.are.same({ "2026-12-03" }, groups(model, "linked"))
+        -- The note's opening line comes along, past the title and the tags.
+        local shown = {}
+        for _, row in ipairs(model.rows) do
+            if row.kind == "line" and row.rel == "globex.md" then shown[#shown + 1] = row.text end
+        end
+        assert.are.same({ "Friction tests for the cover film." }, shown)
+    end)
+
+    it("does not take a list item outside the frontmatter for a note's tags", function()
+        assert.is_false(refs.note_tag({ "# x", "tags:", "- atlas" }, 3, "Atlas"))
+        assert.is_false(refs.note_tag({ "---", "tags: [a]", "author:", "  - atlas", "---" }, 4, "Atlas"))
+        assert.is_true(refs.note_tag({ "---", "tags: atlas", "---" }, 2, "Atlas"))
+    end)
+
     it("leaves the mentions of a short name out", function()
         local hits = { { rel = "a.md", lnum = 1, text = "AB is here" } }
         local model = refs.build("AB", nil, hits, function() return { "AB is here" } end)

@@ -163,10 +163,18 @@ Below the last line of every note, what refers to it:
 ── ▸ Unlinked mentions (12) ──
 ```
 
+**Notes tagged** are the notes tagged `#Atlas` as a whole, listed once each by
+name with their opening line: a line of tags and nothing else (a `# Tag`
+section at the end of a note), or `tags:` in the frontmatter (`tags: [Atlas]`,
+`tags: Atlas`, or a list under `tags:`). A note on a subject (`Atlas.md`) so
+shows the notes that belong to it.
+
 **Linked references** are the lines that link to the note, read the way every
 other part of fzfkasten reads a link: `[[Atlas]]`, `[[Atlas|alias]]`,
 `[[Atlas#heading]]`, `[[dir/Atlas]]` and `![[Atlas#^id]]` all count, `[[Atlas-old]]`
-does not. A line pulled out of an outline means little on its own, so each comes
+does not — and the lines tagged `#Atlas` (any case; `#Atlas-2026` is another
+tag), mixed in by date, so a journal tagged by subject gathers under the
+subject's note. The note's own lines are never listed: they are above. A line pulled out of an outline means little on its own, so each comes
 with the heading it is under, the list items it is nested in, and what is nested
 under it (`references.context_lines`, 8). Notes are listed newest first by the
 date in their name (`2026-11-18 …`, `2026-W47`), the rest after them by name.
@@ -243,7 +251,7 @@ references = {
   fold_keys = true,           -- zj / zM / zR reach the references
   ignore_dirs = { "templates" },
   keys = { open = { "<CR>", "gf" }, link = "L", undo = "u", close = "q" },
-  labels = { linked = "Linked references", unlinked = "Unlinked mentions" },
+  labels = { notes = "Notes tagged", linked = "Linked references", unlinked = "Unlinked mentions" },
 },
 ```
 
