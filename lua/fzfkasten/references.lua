@@ -1206,6 +1206,10 @@ function M.enter(note_win)
     end
 
     local buf = vim.api.nvim_create_buf(false, true)
+    -- Listed while open, so a bufferline shows it as a tab like the rest
+    -- (`:e #` would list it anyway, and it would then appear only after).
+    -- Closed, it is wiped and its tab goes.
+    vim.bo[buf].buflisted = true
     vim.bo[buf].bufhidden = "wipe"
     vim.bo[buf].swapfile = false
     pcall(vim.api.nvim_buf_set_name, buf, "fzfkasten://references/" .. model.name)
