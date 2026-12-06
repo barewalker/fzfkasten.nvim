@@ -410,6 +410,9 @@ function M.open(path)
     local buf = vim.fn.bufnr("^" .. vim.fn.escape(bufname, "\\/.*$^~[]") .. "$")
     if buf == -1 or not views[buf] then
         buf = vim.api.nvim_create_buf(false, true)
+        -- Listed, so a bufferline shows it as a tab from the start, as it
+        -- does the task list: a place to switch back to.
+        vim.bo[buf].buflisted = true
         vim.bo[buf].bufhidden = "hide"
         vim.bo[buf].swapfile = false
         pcall(vim.api.nvim_buf_set_name, buf, bufname)

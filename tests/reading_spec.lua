@@ -69,6 +69,7 @@ describe("reading a note whole", function()
         assert.is_not_nil(line_of("Acme opening line"))
         assert.is_true(line_of("- 3 h at 150C") > line_of("Summary by hand"))
         assert.is_false(vim.bo.modifiable)
+        assert.is_true(vim.bo.buflisted)
     end)
 
     it("opens a reference where it is written, and the note's own line in the note", function()

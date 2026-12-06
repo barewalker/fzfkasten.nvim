@@ -326,6 +326,7 @@ describe("going down into the references", function()
         vim.cmd("normal zj")
         assert.are_not.equal(note_win, vim.api.nvim_get_current_win())
         assert.are.same("fzfkasten-references", vim.bo.filetype)
+        assert.is_true(vim.bo.buflisted)
         assert.are.same("Linked references (1)", vim.fn.getline(1))
         -- While it is open, nothing is drawn twice under the note.
         assert.are.same(0, #vim.api.nvim_buf_get_extmarks(vim.api.nvim_win_get_buf(note_win), refs._test.ns, 0, -1, {}))
