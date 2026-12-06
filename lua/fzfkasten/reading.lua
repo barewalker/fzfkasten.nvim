@@ -20,7 +20,7 @@ local M = {}
 local ns = vim.api.nvim_create_namespace("fzfkasten-reading")
 local views = {} -- buf -> { path, rel, name, missing, rows, levels, last }
 
-local HELP = "<CR> open where it is written · gf follow a link or tag · t tag / L link a mention · u undo · za fold · R refresh · q back"
+local HELP = "<CR> open where it is written · gf follow a link or tag · t tag / gl link a mention · u undo · za fold · R refresh · q back"
 local BAR = "▎ "
 local INDENT = "     "
 
@@ -335,7 +335,7 @@ local function tag_mention(buf)
     refresh(buf)
 end
 
--- `L`: make the mentions on lines `first`..`last` links to the note.
+-- `gl`: make the mentions on lines `first`..`last` links to the note.
 local function link_mentions(buf, first, last)
     local view = views[buf]
     local by_line = {}
@@ -365,15 +365,20 @@ local function map_keys(buf)
         end
     end, "follow the link or tag under the cursor, else open the line")
     map("n", "t", function() tag_mention(buf) end, "tag this mention")
-    map("n", "L", function()
-        local l = vim.api.nvim_win_get_cursor(0)[1]
-        link_mentions(buf, l, l)
-    end, "link this mention")
-    map("x", "L", function()
-        local a, b = vim.fn.line("v"), vim.fn.line(".")
-        vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
-        link_mentions(buf, math.min(a, b), math.max(a, b))
-    end, "link the mentions selected")
+    -- The key the references under a note link with (references.keys.link).
+    local link_keys = ((config.options.references or {}).keys or {}).link or "gl"
+    link_keys = type(link_keys) == "table" and link_keys or link_keys == false and {} or { link_keys }
+    for _, lhs in ipairs(link_keys) do
+        map("n", lhs, function()
+            local l = vim.api.nvim_win_get_cursor(0)[1]
+            link_mentions(buf, l, l)
+        end, "link this mention")
+        map("x", lhs, function()
+            local a, b = vim.fn.line("v"), vim.fn.line(".")
+            vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+            link_mentions(buf, math.min(a, b), math.max(a, b))
+        end, "link the mentions selected")
+    end
     map("n", "u", function()
         local view = views[buf]
         local done = view.last == "link" and require('fzfkasten.tasks').undo()
