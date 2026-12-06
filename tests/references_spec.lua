@@ -157,6 +157,17 @@ describe("building the rows", function()
         assert.are.same({ "2026-11-18 new", "2026-01-01 old" }, groups)
     end)
 
+    it("leaves the mentions of a note named by a date alone out", function()
+        local hits = { { rel = "active.md", lnum = 1, text = "- [ ] spec #todo due:2026-12-06" } }
+        local read = function() return { hits[1].text } end
+        assert.are.same(0, refs.build("2026-12-06", nil, hits, read).unlinked)
+        assert.are.same(0, refs.build("2026-W49", nil,
+            { { rel = "a.md", lnum = 1, text = "done in 2026-W49" } }, read).unlinked)
+        -- A name that only starts with a date is still a name.
+        assert.are.same(1, refs.build("2026-11-18 visit", nil,
+            { { rel = "a.md", lnum = 1, text = "see 2026-11-18 visit notes" } }, read).unlinked)
+    end)
+
     it("leaves the mentions of a short name out", function()
         local hits = { { rel = "a.md", lnum = 1, text = "AB is here" } }
         local model = refs.build("AB", nil, hits, function() return { "AB is here" } end)

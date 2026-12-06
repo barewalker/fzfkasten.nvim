@@ -280,7 +280,12 @@ end
 function M.build(name, self_rel, hits, read)
     local o = options()
     local min = tonumber(o.unlinked_min_length) or 3
+    -- A note named by a date alone (a daily, a weekly) is not looked for as
+    -- a mention: its name is written all over the collection as due dates and
+    -- completion stamps, none of which mean the day's note.
+    local is_date = name:match("^%d%d%d%d%-%d%d%-%d%d$") or name:match("^%d%d%d%d%-W%d%d$")
     local unlinked_on = o.unlinked ~= false and vim.fn.strchars(name) >= min
+        and not (is_date and o.unlinked_dates ~= true)
     local linked, unlinked = {}, {}
     local n_linked, n_unlinked = 0, 0
     local cap = tonumber(o.max_unlinked) or 200

@@ -174,7 +174,9 @@ date in their name (`2026-11-18 …`, `2026-W47`), the rest after them by name.
 **Unlinked mentions** are the lines that name the note without linking to it —
 where a link is missing. Case is ignored; a name that begins or ends with a
 letter or digit has to stand as a word, so `B12` is not found in `B120`; a
-Japanese name is found wherever it is written. Names shorter than
+Japanese name is found wherever it is written. A note named by a date alone
+(`2026-12-06`, `2026-W49`) is not looked for — such dates are due dates and
+stamps, not mentions of the day (`unlinked_dates = true` looks anyway). Names shorter than
 `references.unlinked_min_length` (3 characters) are not looked for. They start
 folded: counted, not listed.
 
@@ -233,6 +235,7 @@ references = {
   enabled = true,
   unlinked = true,            -- list the mentions without a link
   unlinked_min_length = 3,    -- in characters
+  unlinked_dates = false,     -- look for mentions of a date-named note too
   max_unlinked = 200,
   context_lines = 8,          -- lines nested under a linking line; 0 for all
   highlight = true,           -- colour the lines as markdown, as an embed is

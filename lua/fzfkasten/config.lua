@@ -136,6 +136,9 @@ M.defaults = {
      -- ...but not for a name this short (in characters): a two-letter name
      -- is found everywhere.
      unlinked_min_length = 3,
+     -- Look for mentions of a note named by a date alone (2026-12-06,
+     -- 2026-W49) too. Off: such a date is mostly a due date or a stamp.
+     unlinked_dates = false,
      -- At most this many mentions listed.
      max_unlinked = 200,
      -- Lines nested under a linking line shown with it. 0 for all.
