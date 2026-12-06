@@ -1343,9 +1343,31 @@ function M.enable()
             -- something else: the references are no longer about it.
             for note_buf, view in pairs(views) do
                 if not live(view) then
-                    -- The references' own window went to something else.
+                    -- The references' own window went to something else (the
+                    -- next buffer of a bufferline, `:e`): that is where you
+                    -- went, not a second window you asked for. Show it in
+                    -- the note's window and close the split, as if the
+                    -- references had been closed and you had gone there.
                     views[note_buf] = nil
-                    vim.schedule(function() draw(note_buf) end)
+                    local win, note_win = view.win, view.note_win
+                    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_is_valid(note_win)
+                        and win ~= note_win and vim.api.nvim_win_get_buf(win) == ev.buf then
+                        local went = ev.buf
+                        vim.schedule(function()
+                            if not (vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_is_valid(note_win)
+                                and vim.api.nvim_buf_is_valid(went)) then
+                                return
+                            end
+                            vim.api.nvim_win_set_buf(note_win, went)
+                            pcall(vim.api.nvim_win_close, win, false)
+                            if vim.api.nvim_win_is_valid(note_win) then
+                                vim.api.nvim_set_current_win(note_win)
+                            end
+                            draw(note_buf)
+                        end)
+                    else
+                        vim.schedule(function() draw(note_buf) end)
+                    end
                 elseif not vim.api.nvim_win_is_valid(view.note_win)
                     or vim.api.nvim_win_get_buf(view.note_win) ~= note_buf then
                     close_view(view)
