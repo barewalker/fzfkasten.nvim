@@ -607,6 +607,12 @@ M.defaults = {
  -- FzfkastenNoteId = { link = "NonText" } }. Set again after every
  -- :colorscheme, which would otherwise put the defaults back.
  highlights = {},
+ -- Colours for notes only, unlike `highlights`: set in the windows that show
+ -- a note (or one of fzfkasten's buffers), so other markdown keeps the
+ -- colorscheme's. Any group, fzfkasten's or the colorscheme's:
+ -- { ["@markup.list.markdown"] = { fg = "#565f89" } }. Groups not named keep
+ -- the colorscheme's colour.
+ note_colors = {},
  claude = {
   enabled = false,
   -- Claude Code runs in a pane of a terminal multiplexer, and that is where
@@ -745,6 +751,7 @@ function M.setup(user_opts)
  end
 
  M.apply_highlights()
+ require('fzfkasten.note_colors').enable()
  vim.api.nvim_create_autocmd("ColorScheme", {
   group = vim.api.nvim_create_augroup("fzfkasten-highlights", { clear = true }),
   callback = M.apply_highlights,

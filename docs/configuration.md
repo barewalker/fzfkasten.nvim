@@ -199,6 +199,26 @@ require("fzfkasten").setup({
 | `FzfkastenNoteId` | `^id` | `Comment` |
 | `FzfkastenTag` | a tag in the task list | `Special` |
 
+Colours for notes only go in `note_colors`. They are used in the windows that
+show a note (and fzfkasten's own buffers: the task list, a topic, the tag
+list), so a README or any other markdown keeps the colorscheme's colours. Any
+group can be named, the colorscheme's own included; those not named keep the
+colorscheme's colour:
+
+```lua
+require("fzfkasten").setup({
+  note_colors = {
+    ["@markup.list.markdown"] = { fg = "#565f89" },       -- the list markers
+    ["@markup.heading.2.markdown"] = { fg = "#bb9af7", bold = true },
+    FzfkastenNoteTag = { fg = "#7dcfff" },
+  },
+})
+```
+
+`:Inspect` on a character shows which groups colour it. `FzfkastenNoteTag` here
+also colours what a markdown language server (marksman) draws over the tags,
+`@lsp.type.enumMember.markdown`, unless that is named too.
+
 Turn either off in `setup`:
 
 ```lua
