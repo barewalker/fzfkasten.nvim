@@ -285,7 +285,7 @@ COMMANDS
   link to it -- each with the heading and list items it sits under and what is
   nested under it -- and then, folded, the lines that name it without a link.
   Going down opens the same rows as a buffer in a split under the note, where
-  the cursor works: <CR>/gf opens the line a row stands for, L links the
+  the cursor works: <CR>/gf opens the line a row stands for, gl links the
   mention (or the ones selected) by writing [[note]] into the note it is in
   (u, or FzfKastenTaskUndo anywhere, puts it back: it is written on disk,
   where Vim's undo cannot reach), q goes back. Each section and each note referring is a fold, and what is
@@ -299,7 +299,7 @@ COMMANDS
   context_lines = 8,
   highlight = true, height = 0.4, fold_keys = true,
   ignore_dirs = { "templates" }, keys = { open = { "<CR>", "gf" },
-  link = "L", undo = "u", close = "q" }, labels = { ... } }.
+  link = "gl", undo = "u", close = "q" }, labels = { ... } }.
   Highlight groups: FzfkastenRefSection, FzfkastenRefNote, FzfkastenRefBorder,
   FzfkastenRefContext, FzfkastenRefText, FzfkastenRefMention.
 - FzfKastenReferencesToggle: Fold or unfold the references under the notes in

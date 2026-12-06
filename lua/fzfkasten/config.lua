@@ -159,7 +159,9 @@ M.defaults = {
      -- Keys in the opened references. A list binds several.
      keys = {
        open = { "<CR>", "gf" }, -- open the line the row stands for
-       link = "L",              -- link the mention (or the ones selected)
+       -- link the mention (or the ones selected). Not L: that is <S-l>, which
+       -- a bufferline maps to the next buffer.
+       link = "gl",
        undo = "u",              -- put back what the last link (or task key) rewrote
        close = "q",             -- back up into the note
      },

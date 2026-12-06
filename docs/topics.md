@@ -13,7 +13,7 @@ as the references under the note are drawn
 (see [Reading a note whole](links.md#reading-a-note-whole)).
 
 ```
-<CR> open where it is written · gf follow a link or tag · t tag / L link a mention · …
+<CR> open where it is written · gf follow a link or tag · t tag / gl link a mention · …
 northwind — 12 lines in 9 notes · 2026-08-03 … 2026-12-03 · along with #Atlas 10 · #globex 4
 # northwind
 What I know of them so far, written by hand.
@@ -40,7 +40,7 @@ What I know of them so far, written by hand.
   under and the items under it.
 - **Unlinked mentions** are lines that name the subject but carry no tag —
   written in a hurry, or before the tag was thought of. `t` on one adds the tag
-  at its end (before a `^id`), `L` makes the name a link instead, `u` puts the
+  at its end (before a `^id`), `gl` makes the name a link instead, `u` puts the
   line back. All of them are listed here; under the note only
   `references.max_unlinked` are drawn.
 
@@ -50,7 +50,7 @@ Tags are one subject whatever their case (`#UNI`, `#uni`).
 |---|---|
 | `<CR>` | open the line where it is written (on "No note … yet": make the note) |
 | `gf` | follow the link or tag under the cursor; elsewhere, as `<CR>` |
-| `t` / `L` | tag a mention / make it a link |
+| `t` / `gl` | tag a mention / make it a link |
 | `u` | undo the last tagging or linking |
 | `za` | fold a section or a note |
 | `R` | look again |

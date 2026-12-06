@@ -213,8 +213,8 @@ note.
 |---|---|
 | `<CR>` | open the line where it is written: one of the note's lines in the note, a reference in its own note |
 | `gf` | follow the link or tag under the cursor; anywhere else, as `<CR>` |
-| `t` / `L` | on a mention: add the note's name as a tag / make it a link |
-| `u` | undo the last `t` or `L` |
+| `t` / `gl` | on a mention: add the note's name as a tag / make it a link |
+| `u` | undo the last `t` or `gl` |
 | `R` | look the references up again |
 | `q` | back to the buffer you came from |
 
@@ -238,8 +238,8 @@ with anyway:
 | `za` `zo` `zc` `zA` `zO` `zC` | the note's folds | each section and each note referring is a fold |
 | `zM` / `zR` | close / open every fold, **the references included** | close / open every fold |
 | `<CR>`, `gf` | | open the line the row stands for (on a section: fold it) |
-| `L` | | link the mention under the cursor, or the ones selected |
-| `u` | | put back what the last `L` rewrote (`:FzfKastenTaskUndo` anywhere) |
+| `gl` | | link the mention under the cursor, or the ones selected |
+| `u` | | put back what the last `gl` rewrote (`:FzfKastenTaskUndo` anywhere) |
 | `q` | | back up into the note |
 
 Drawn under the note they are virtual lines, which no cursor can enter, so going
@@ -257,7 +257,7 @@ version, or Vim's own). `fold_keys = false` leaves them alone; then
 `:FzfKastenReferences` goes in and `:FzfKastenReferencesToggle` folds and
 unfolds the references in one go. Both are in the panel too.
 
-**Linking a mention** (`L`) writes the note it is in: the first place on the
+**Linking a mention** (`gl`) writes the note it is in: the first place on the
 line where the name stands becomes `[[Atlas]]` — `[[Atlas|atlas]]` where it was
 written in another case, so the line still reads as it did. It refuses a note
 with unsaved changes in a buffer here, and a line that no longer says what was
@@ -288,7 +288,7 @@ references = {
   height = 0.4,               -- share of the note's window, opened
   fold_keys = true,           -- zj / zM / zR reach the references
   ignore_dirs = { "templates" },
-  keys = { open = { "<CR>", "gf" }, link = "L", undo = "u", close = "q" },
+  keys = { open = { "<CR>", "gf" }, link = "gl", undo = "u", close = "q" },
   labels = { notes = "Notes tagged", linked = "Linked references", unlinked = "Unlinked mentions" },
 },
 ```

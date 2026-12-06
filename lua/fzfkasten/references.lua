@@ -1122,7 +1122,7 @@ local function key_list(v)
 end
 
 local function map_view_keys(view)
-    local keys = vim.tbl_extend("force", { open = { "<CR>", "gf" }, link = "L", undo = "u", close = "q" }, options().keys or {})
+    local keys = vim.tbl_extend("force", { open = { "<CR>", "gf" }, link = "gl", undo = "u", close = "q" }, options().keys or {})
     local function map(mode, lhs, fn, desc)
         vim.keymap.set(mode, lhs, fn, { buffer = view.buf, nowait = true, silent = true, desc = desc })
     end
