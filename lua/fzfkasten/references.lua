@@ -723,11 +723,24 @@ function M.virt_lines(model, width)
     return virt
 end
 
+-- Whether the references opened under a note are still on screen: their
+-- window there and showing them. A window that went on to show something else
+-- (`:b`, <C-o>, a picker started from it) closed nothing, so nothing said the
+-- references were gone; taken as open, the note would never draw them again.
+local function live(view)
+    return view and view.win and vim.api.nvim_win_is_valid(view.win)
+        and vim.api.nvim_buf_is_valid(view.buf)
+        and vim.api.nvim_win_get_buf(view.win) == view.buf
+end
+
 local function draw(buf)
     if not vim.api.nvim_buf_is_valid(buf) then
         return
     end
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    if views[buf] and not live(views[buf]) then
+        views[buf] = nil
+    end
     if views[buf] or not is_note(buf) then
         return
     end
@@ -1112,7 +1125,7 @@ function M.enter(note_win)
     note_win = note_win or vim.api.nvim_get_current_win()
     local note_buf = vim.api.nvim_win_get_buf(note_win)
     local existing = views[note_buf]
-    if existing and vim.api.nvim_win_is_valid(existing.win) then
+    if existing and live(existing) then
         vim.api.nvim_set_current_win(existing.win)
         return true
     end
@@ -1254,7 +1267,11 @@ function M.enable()
             -- A window that held a note with its references open now shows
             -- something else: the references are no longer about it.
             for note_buf, view in pairs(views) do
-                if not vim.api.nvim_win_is_valid(view.note_win)
+                if not live(view) then
+                    -- The references' own window went to something else.
+                    views[note_buf] = nil
+                    vim.schedule(function() draw(note_buf) end)
+                elseif not vim.api.nvim_win_is_valid(view.note_win)
                     or vim.api.nvim_win_get_buf(view.note_win) ~= note_buf then
                     close_view(view)
                 end
