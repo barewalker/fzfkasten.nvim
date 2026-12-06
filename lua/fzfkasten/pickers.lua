@@ -1390,6 +1390,10 @@ function M.insert_line_link(filter)
             vim.api.nvim_set_current_win(win)
         end
         vim.api.nvim_put({ text }, "c", true, true)
+        -- Put from fzf's callback, the change raises no TextChanged in the
+        -- note (it was not the current buffer when Vim looked), so the embed
+        -- would stay blank until the next write. Ask for the redraw.
+        require('fzfkasten.embed').redraw_soon()
     end
 
     local hint = "<alt-e> embed"
