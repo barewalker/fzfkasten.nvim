@@ -107,7 +107,9 @@ end
 --- begins or ends with a letter or digit has to stand as a word at that end,
 --- so `B12` is not found in `B120`; Japanese has no spaces to stand between,
 --- so a name in it is found wherever it is written. Text inside any `[[...]]`
---- is passed over -- `[[Atlas-old]]` is a link to something else, not a mention.
+--- is passed over -- `[[Atlas-old]]` is a link to something else, not a mention
+--- -- and so is a #tag: `#atlas` files the line under a topic, and linking the
+--- name in it would turn the tag into `#[[Atlas|atlas]]`.
 --- @param line string
 --- @param name string
 --- @return table[]
@@ -118,6 +120,9 @@ function M.mentions(line, name)
     end
     local lower, needle = line:lower(), name:lower()
     local spans = link_spans(line)
+    for _, t in ipairs(require('fzfkasten.topics').tags_in(line)) do
+        spans[#spans + 1] = { t.s, t.e }
+    end
     local word_start = is_word_byte(name:sub(1, 1))
     local word_end = is_word_byte(name:sub(-1))
     local init = 1
