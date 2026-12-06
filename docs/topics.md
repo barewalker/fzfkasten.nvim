@@ -57,6 +57,9 @@ with a year after (`#EXPO`, `#expo`, `#EXPOS`, `#EXPO2026`).
 - `<CR>` on a spelling rewrites the rest of its group to it, in every note. It
   asks for each spelling in turn, showing how many lines carry it and the newest
   of them, so a tag that means something else is seen and answered No.
+- Each spelling is a fold over the lines it is on, newest first: `zo` / `za` to
+  see how it is used. `gf` (or `<CR>`) on one of them opens the note there, to
+  fix that line by hand; back in the list, it is listed again.
 - A tag in the group that is really something else: delete its line (`dd`) first.
 - The spelling you want is not listed: write it on a new line in the group, and `<CR>` on it.
 - `u` puts the last rewrite back, and pressed again the one before (for this
