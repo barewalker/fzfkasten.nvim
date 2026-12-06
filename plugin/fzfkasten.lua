@@ -4,6 +4,14 @@ cmd("FzfKastenWeekly", function() require('fzfkasten').goto_weekly() end, { desc
 cmd("FzfKastenFindNotes", function() require('fzfkasten').find_notes() end, { desc = "Fzfkasten: Find notes" })
 cmd("FzfKastenTags", function() require('fzfkasten').search_tags() end, { desc = "Fzfkasten: Search Tags (all occurrences)" })
 cmd("FzfKastenTopic", function(o) require('fzfkasten.topics').command(o.args) end, { nargs = "?", desc = "Fzfkasten: Every line under a #tag, newest day first (the tag given, under the cursor, or chosen)" })
+cmd("FzfKastenRead", function(o)
+    local path = o.args ~= "" and require('fzfkasten.topics').note_for(o.args) or nil
+    if o.args ~= "" and not path then
+        vim.notify("[Fzfkasten] No note named " .. o.args, vim.log.levels.WARN)
+        return
+    end
+    require('fzfkasten.reading').open(path)
+end, { nargs = "?", desc = "Fzfkasten: Read a note whole, with what refers to it under it, in one buffer (this note, or the one named)" })
 cmd("FzfKastenTagTidy", function() require('fzfkasten.topics').tidy() end, { desc = "Fzfkasten: Tags that look alike, and rewriting a group to one spelling" })
 cmd("FzfKastenSearchByTag", function() require('fzfkasten').search_by_tag() end, { desc = "Fzfkasten: Filter notes by tag" })
 cmd("FzfKastenInsert", function() require('fzfkasten').insert_link() end, { desc = "Fzfkasten: Insert Link" })

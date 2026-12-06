@@ -333,7 +333,11 @@ function M.build(collection, key)
                     entry.forms[t.name] = (entry.forms[t.name] or 0) + 1
                 end
             end
-            if has and refs.note_tag(note.lines, lnum, key) then
+            -- A tag, or what could be the frontmatter's tags (written without
+            -- #), may tag the whole note.
+            local maybe = has or ((line:match("^tags%s*:") or line:match("^%s*%-%s"))
+                and line:lower():find(key, 1, true))
+            if maybe and refs.note_tag(note.lines, lnum, key, note.rel) then
                 -- The whole note is tagged: listed once, by name.
                 if not listed then
                     listed = true
@@ -507,6 +511,9 @@ local function map_keys(buf)
         if row.kind == "own" and not row.note then
             require('fzfkasten.pickers').create_note(view.model.tag)
             return
+        elseif row.kind == "own" then
+            require('fzfkasten.reading').open(row.note.path)
+            return
         end
         require('fzfkasten.buffer').edit(row.note.path)
         pcall(vim.api.nvim_win_set_cursor, 0, { row.lnum, 0 })
@@ -584,13 +591,13 @@ function M.note_for(tag)
     end
 end
 
---- Where a #tag leads: its note, when there is one (what you wrote over the
---- topic, with the topic's lines gathered under it); else the topic itself.
+--- Where a #tag leads: its note, when there is one, read with what has
+--- gathered under it (what you wrote over the topic, then the topic's lines);
+--- else the topic itself.
 function M.follow(tag)
     local path = M.note_for(tag)
     if path then
-        require('fzfkasten.buffer').edit(path)
-        return true
+        return require('fzfkasten.reading').open(path)
     end
     return M.open(tag)
 end

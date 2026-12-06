@@ -292,10 +292,28 @@ end
 --- the line: a line of tags and nothing else (a "# Tag" section at the end
 --- of a note), or the `tags:` of its frontmatter (`tags: [a, b]`, `tags: a`,
 --- or a list under it).
-function M.note_tag(lines, lnum, name)
+---
+--- In a note named by a date (a daily, a weekly) a line of tags is the day's
+--- line, not the note's tags, unless it is under a heading "Tag" or "Tags":
+--- such a note is about many things, and taking `#Atlas` written alone on a
+--- line for the whole day would hide the lines under it behind the note's
+--- first line.
+--- @param rel string|nil the note's path, to tell a dated note
+function M.note_tag(lines, lnum, name, rel)
     local line = lines[lnum] or ""
     local key = name:lower()
     local tags = require('fzfkasten.topics').tags_in(line)
+    local dated = rel and note_day(rel) ~= nil and (utils.note_name(rel) or ""):match("^%d%d%d%d%-[%dW][%d%-]*$")
+    if dated and #tags > 0 then
+        local heading
+        for j = lnum - 1, 1, -1 do
+            heading = lines[j]:match("^#+%s+(.-)%s*$")
+            if heading then break end
+        end
+        if not (heading and (heading:lower() == "tag" or heading:lower() == "tags" or heading == "タグ")) then
+            tags = {}
+        end
+    end
     if #tags > 0 then
         local rest, has = line, false
         for i = #tags, 1, -1 do
@@ -395,7 +413,7 @@ function M.build(name, self_rel, hits, read)
             -- Only a tag, or what could be frontmatter, needs the note read to
             -- tell whether it tags the whole note.
             local maybe = tagged or hit.text:match("^tags%s*:") or hit.text:match("^%s*%-%s")
-            local whole = maybe and M.note_tag(lines(hit.rel), hit.lnum, name)
+            local whole = maybe and M.note_tag(lines(hit.rel), hit.lnum, name, hit.rel)
             if whole then
                 -- Listed once, however many lines tag it.
                 if not notes[hit.rel] then
@@ -702,9 +720,38 @@ local function visible(model)
     return out
 end
 
+-- The key that reads a note whole, as the user mapped it: the plugin maps
+-- none, so the hint says what is there, or the command.
+local function read_key()
+    for _, map in ipairs(vim.api.nvim_get_keymap("n")) do
+        local rhs = map.rhs or ""
+        if rhs:find("FzfKastenRead", 1, true) then
+            return (map.lhs:gsub("^ ", "<Space>"))
+        end
+    end
+    return ":FzfKastenRead"
+end
+
+--- The line that says how to get into the references, which the cursor
+--- cannot reach where they are drawn. nil when `references.hint = false`.
+function M.hint()
+    local h = options().hint
+    if h == false then
+        return nil
+    end
+    if type(h) == "string" then
+        return h
+    end
+    return ("zj (on the last line) steps in · %s reads the note and these as one"):format(read_key())
+end
+
 --- The virtual lines drawn under a note.
 function M.virt_lines(model, width)
     local virt = { { { "", "Normal" } } }
+    local hint = M.hint()
+    if hint then
+        virt[#virt + 1] = fit({ { "   " .. hint, "FzfkastenRefContext" } }, width)
+    end
     for _, row in ipairs(visible(model)) do
         local closed = row.kind ~= "line" and collapsed(model.name, row)
         local mark = closed and "▸ " or "▾ "
@@ -1333,5 +1380,17 @@ M._test = { ns = ns, cache = cache, state = state, views = views }
 
 M.note_day = note_day
 M.opening = opening
+-- For the reading buffer (reading.lua), which lays the same rows out under
+-- the note's own lines.
+M.row_text = row_text
+M.chunks_of = chunks_of
+M.line_base = line_base
+M.collapsed = collapsed
+M.set_collapsed = set_collapsed
+M.read_note = read_note
+--- What is known of the references of `name`, without searching.
+function M.model(name)
+    return cache[name]
+end
 
 return M

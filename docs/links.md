@@ -188,6 +188,37 @@ stamps, not mentions of the day (`unlinked_dates = true` looks anyway). Names sh
 `references.unlinked_min_length` (3 characters) are not looked for. They start
 folded: counted, not listed.
 
+Their first line says how to get into them, since the cursor cannot reach
+them where they are drawn: `zj` on the note's last line, or the key you mapped
+to `:FzfKastenRead` (the command itself when none is). `references.hint =
+false` leaves it out; a string says it your way.
+
+### Reading a note whole
+
+The references under a note are drawn below its last line, where the cursor
+cannot go: they are for a glance while writing. To read a note with what has
+gathered under it — a subject's note, say — open it whole with
+`:FzfKastenRead` (this note; `:FzfKastenRead Atlas` for another), or *Read this
+note whole* in the panel. `gf` on a `#tag` whose note exists opens it this way.
+
+The note's lines and its references are then one buffer: move through it from
+top to bottom, search it, yank from it, fold its sections with `za`.
+
+| Key | |
+|---|---|
+| `<CR>` | open the line where it is written: one of the note's lines in the note, a reference in its own note |
+| `gf` | follow the link or tag under the cursor; anywhere else, as `<CR>` |
+| `R` | look the references up again |
+| `q` | back to the buffer you came from |
+
+Nothing is written to the note: the buffer is made from it. Write in the note
+itself (`<CR>` on its line), and coming back (`<C-o>`) lays the buffer out again
+from what it now says. Folds are shared with the references under the note.
+
+In a note named by a date (a daily, a weekly), a line of tags alone is the
+day's line, not the note's tags: it is listed under Linked references, unless
+it is under a `# Tag` heading.
+
 ### The fold keys
 
 The references are a fold under the note, and are worked with the keys you fold

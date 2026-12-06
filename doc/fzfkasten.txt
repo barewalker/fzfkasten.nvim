@@ -133,7 +133,12 @@ COMMANDS
 - FzfKastenTopic [tag]: Every line under a #tag (or linking to [[tag]]),
   newest day first, with the lines that name it untagged below (t tags one).
   With no argument, the tag under the cursor, else a list. gf on a #tag
-  opens it too.
+  with no note of its own opens it too.
+- FzfKastenRead [note]: This note (or the one named) read whole: its lines
+  and what refers to it under them, in one buffer to move, search, yank and
+  fold through. <CR> opens a line where it is written, gf follows a link or
+  tag, R looks again, q goes back. Nothing is written to the note. gf on a
+  #tag whose note exists opens it this way.
 - FzfKastenTagTidy: Tags that look like one tag written differently
   (#UNI/#uni, #acmecorp/#acmecrop); <CR> on a spelling rewrites the rest
   of its group to it in every note, u puts it back.
