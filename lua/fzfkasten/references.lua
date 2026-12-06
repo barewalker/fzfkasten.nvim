@@ -966,7 +966,11 @@ local function save_folds(view)
 end
 
 local function set_window_options(win)
-    local wo = vim.wo[win]
+    -- Local to this window and buffer, as :setlocal: set as :set, the global
+    -- values would change too, and a new window would open folded by our
+    -- expression; and setting foldminlines globally makes the treesitter fold
+    -- code recompute every buffer it ever folded, wiped ones included.
+    local wo = vim.wo[win][0]
     wo.foldmethod = "expr"
     wo.foldexpr = "v:lua.require'fzfkasten.references'.foldexpr()"
     wo.foldtext = "v:lua.require'fzfkasten.references'.foldtext()"

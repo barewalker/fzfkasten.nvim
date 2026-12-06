@@ -787,7 +787,7 @@ function M.open_split()
         vim.cmd("belowright " .. (height or "") .. "split " .. vim.fn.fnameescape(path))
         require('fzfkasten.buffer').mark(0)
         if height then
-            vim.wo.winfixheight = true
+            vim.wo[0][0].winfixheight = true
         end
         if first then
             pcall(vim.api.nvim_win_set_cursor, 0, { first, 0 })

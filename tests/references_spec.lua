@@ -351,6 +351,28 @@ describe("going down into the references", function()
         assert.is_true(has(drawn(), "[[Atlas]] here"), vim.inspect(drawn()))
     end)
 
+    it("sets its window's options for itself alone, leaving the global ones", function()
+        vim.go.foldmethod, vim.go.foldminlines, vim.go.number, vim.go.wrap = "manual", 1, true, true
+        local before = { vim.go.foldmethod, vim.go.foldminlines, vim.go.number, vim.go.wrap }
+        -- A buffer folded by treesitter, then wiped: setting foldminlines
+        -- globally made the treesitter fold code look at it again, and fail.
+        local folded = note("c.md", { "# c", "text" })
+        vim.cmd("edit " .. vim.fn.fnameescape(folded))
+        pcall(function()
+            vim.wo[0][0].foldmethod = "expr"
+            vim.wo[0][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+            vim.treesitter.start(0, "markdown")
+            vim.fn.foldlevel(1)
+        end)
+        local target = note("Atlas.md", { "only line" })
+        note("a.md", { "- [[Atlas]] here" })
+        open(target)
+        vim.cmd("bwipeout! " .. vim.fn.bufnr(folded))
+        settle()
+        assert.is_true(refs.enter())
+        assert.are.same(before, { vim.go.foldmethod, vim.go.foldminlines, vim.go.number, vim.go.wrap })
+    end)
+
     it("draws under the note what was folded inside", function()
         local target = note("Atlas.md", { "only line" })
         note("a.md", { "- [[Atlas]] here" })

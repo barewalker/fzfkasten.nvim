@@ -520,9 +520,9 @@ local function open_preview()
     preview.win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(preview.win, preview.buf)
     vim.api.nvim_win_set_height(preview.win, height)
-    vim.wo[preview.win].number = true
-    vim.wo[preview.win].wrap = false
-    vim.wo[preview.win].winfixheight = true
+    vim.wo[preview.win][0].number = true
+    vim.wo[preview.win][0].wrap = false
+    vim.wo[preview.win][0].winfixheight = true
     vim.api.nvim_set_current_win(list_win)
     preview.shown = nil
 end
