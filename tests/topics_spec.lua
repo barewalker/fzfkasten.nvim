@@ -211,6 +211,10 @@ describe("a topic", function()
         local row
         for i, l in ipairs(lines) do if l == "mail about rulerkit" then row = i end end
         vim.api.nvim_win_set_cursor(0, { row, 0 })
+        -- Coloured as a note: markdown, and a task's marks.
+        assert.is_true(vim.b.fzfkasten_note)
+        assert.is_true(vim.treesitter.highlighter.active[vim.api.nvim_get_current_buf()] ~= nil
+            or not pcall(vim.treesitter.language.inspect, "markdown"))
         vim.api.nvim_feedkeys("t", "x", false)
         assert.are.same({ "mail about rulerkit #rulerkit" }, vim.fn.readfile(plain))
     end)

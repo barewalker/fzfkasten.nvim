@@ -516,6 +516,12 @@ function M.open(tag)
     vim.api.nvim_set_current_buf(buf)
     render(buf, model)
     vim.bo[buf].filetype = "fzfkasten-topic"
+    -- The lines are a note's lines, so coloured as a note's: markdown by its
+    -- parser, started on the buffer rather than by filetype (which would
+    -- bring a language server and the rest along to a buffer of no file),
+    -- and a task's marks by `tag_highlight`.
+    vim.b[buf].fzfkasten_note = true
+    pcall(vim.treesitter.start, buf, "markdown")
     vim.wo.foldenable = false
     vim.api.nvim_win_set_cursor(0, { 1, 0 })
     return true
@@ -910,6 +916,9 @@ function M.tidy()
     end
     vim.api.nvim_set_current_buf(buf)
     vim.bo[buf].filetype = "fzfkasten-tags"
+    -- A task's marks in the listed lines (tags, due, ids) as in a note. Not
+    -- markdown: the listed lines are indented, which markdown reads as code.
+    vim.b[buf].fzfkasten_note = true
     tidy_render(buf)
     tidy_folds()
     vim.api.nvim_win_set_cursor(0, { math.min(#TIDY_HELP + 2, vim.api.nvim_buf_line_count(buf)), 0 })
