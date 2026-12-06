@@ -352,6 +352,21 @@ describe("going down into the references", function()
         assert.is_true(has(drawn(), "[[Atlas]] here"), vim.inspect(drawn()))
     end)
 
+    it("going on to another buffer from them closes the split, that buffer shown where the note was", function()
+        local target = note("Atlas.md", { "only line" })
+        local other = note("b.md", { "other" })
+        note("a.md", { "- [[Atlas]] here" })
+        vim.cmd("edit " .. vim.fn.fnameescape(other))
+        open(target)
+        settle()
+        assert.is_true(refs.enter())
+        assert.are.same(2, #vim.api.nvim_list_wins())
+        vim.cmd("buffer " .. vim.fn.bufnr(other)) -- what a bufferline's next buffer does
+        vim.wait(200, function() return #vim.api.nvim_list_wins() == 1 end)
+        assert.are.same(1, #vim.api.nvim_list_wins())
+        assert.are.same(other, vim.api.nvim_buf_get_name(0))
+    end)
+
     it("sets its window's options for itself alone, leaving the global ones", function()
         vim.go.foldmethod, vim.go.foldminlines, vim.go.number, vim.go.wrap = "manual", 1, true, true
         local before = { vim.go.foldmethod, vim.go.foldminlines, vim.go.number, vim.go.wrap }
