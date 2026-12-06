@@ -84,6 +84,39 @@ describe("tags that look alike", function()
         assert.are.same({ target = "EXPO", others = { "expo" } }, topics.tidy_group_at(lines, 2))
         assert.is_nil(topics.tidy_group_at(lines, 1))
     end)
+
+    it("reads the group past the lines listed under each spelling", function()
+        local lines = { "## uni", "#UNI  2", "    2026-12-03 │ #UNI talk", "#uni  1", "    2026-12-01 │ #uni x", "" }
+        assert.are.same({ target = "uni", others = { "UNI" } }, topics.tidy_group_at(lines, 4))
+        -- A listed line is somewhere to go, not a spelling.
+        assert.is_nil(topics.tidy_group_at(lines, 3))
+    end)
+
+    it("puts the cursor back on its line, or its group, when listed again", function()
+        local old = { "help", "", "## uni", "#UNI  2", "    a │ #UNI x", "#uni  1", "    b │ #uni y", "", "## expo", "#EXPO 3" }
+        -- The line is still there, further up: found by its text.
+        local new = { "help", "", "## expo", "#EXPO 3", "", "## uni", "#UNI  2", "    a │ #UNI x", "#uni  1", "    b │ #uni y" }
+        assert.are.same(10, topics.tidy_place(old, 7, new))
+        -- Fixed by hand, so the line is gone: the group, if it is left.
+        assert.are.same(7, topics.tidy_place(old, 7, { "help", "", "## expo", "#EXPO 3", "", "## uni", "#UNI  3", "#uni 0" }))
+        -- The group is gone too: the first group, never a blank or the help.
+        assert.are.same(4, topics.tidy_place(old, 7, { "help", "", "## expo", "#EXPO 3" }))
+    end)
+
+    it("shortens addresses in the listed lines", function()
+        assert.are.same("- [ ] **asset** [03:04](…) #politics (…)",
+            topics.shown_line("  - [ ] **asset** [03:04](https://x.fm/a/b.mp3#t=181) #politics (https://y.org)"))
+    end)
+
+    it("lists the lines each spelling is on, newest note first", function()
+        note("2026-12-01.md", { "old #uni line" })
+        note("2026-12-05.md", { "new #uni line #uni", "#UNI other" })
+        local got = topics.usage(utils.collection(), { "uni", "UNI" })
+        assert.are.same({ "new #uni line #uni", "old #uni line" },
+            vim.tbl_map(function(u) return u.text end, got.uni))
+        assert.are.same(1, #got.UNI)
+        assert.are.same(2, got.UNI[1].lnum)
+    end)
 end)
 
 describe("rewriting tags", function()

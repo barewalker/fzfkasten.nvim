@@ -578,18 +578,78 @@ end
 local TIDY_HELP = {
     "Tags that look like one tag written differently.",
     "<CR> on a spelling: rewrite the rest of its group to it (asks for each, showing a line it is on).",
+    "zo / za on a spelling: the lines it is on · gf or <CR> on one: go there to fix it by hand.",
     "Not one tag? dd its line out of the group first. A spelling not listed? Write it on a new line, then <CR> on it.",
     "u: undo the last rewrite (again: the one before) · R: list again · q: close",
 }
+local USAGE_MAX = 50
+local ns_loc = vim.api.nvim_create_namespace("fzfkasten-topics-where")
+local where = {} -- buf -> { [extmark id] = { path, lnum } }
+
+--- The lines each of `forms` is on, newest note first:
+--- `{ [form] = { { note, path, lnum, text } } }`.
+function M.usage(collection, forms)
+    local wanted, out = {}, {}
+    for _, f in ipairs(forms) do wanted[f] = true; out[f] = {} end
+    for _, note in ipairs(collection) do
+        for lnum, line in pairs(note.lines) do
+            local seen = {}
+            for _, t in ipairs(M.tags_in(line)) do
+                if wanted[t.name] and not seen[t.name] then
+                    seen[t.name] = true
+                    table.insert(out[t.name], { note = note, path = note.path, lnum = lnum, text = line })
+                end
+            end
+        end
+    end
+    local day = require('fzfkasten.references').note_day
+    for _, list in pairs(out) do
+        table.sort(list, function(a, b)
+            local da, db = day(a.note.rel) or "", day(b.note.rel) or ""
+            if da ~= db then return da > db end
+            if a.note.rel ~= b.note.rel then return a.note.rel < b.note.rel end
+            return a.lnum < b.lnum
+        end)
+    end
+    return out
+end
+
+--- Folds of the tidy buffer: a spelling opens one, the lines it is on are in it.
+function M.tidy_fold(lnum)
+    local l = vim.fn.getline(lnum)
+    if l:match("^#[%w_-]") then return ">1" end
+    if l:match("^    ") then return "1" end
+    return "0"
+end
+
+function M.tidy_foldtext()
+    local n = vim.v.foldend - vim.v.foldstart
+    return vim.fn.getline(vim.v.foldstart) .. (n > 0 and ("   ▸ %d line(s), zo to see"):format(n) or "")
+end
 
 local function tidy_render(buf)
-    local groups = M.similar(M.scan(utils.collection()))
-    local lines = vim.deepcopy(TIDY_HELP)
+    local collection = utils.collection()
+    local groups = M.similar(M.scan(collection))
+    local forms = {}
+    for _, g in ipairs(groups) do
+        for _, f in ipairs(g.forms) do forms[#forms + 1] = f.form end
+    end
+    local used = M.usage(collection, forms)
+    local lines, locs, heads = vim.deepcopy(TIDY_HELP), {}, {}
     for _, g in ipairs(groups) do
         lines[#lines + 1] = ""
         lines[#lines + 1] = "## " .. g.name
+        heads[#heads + 1] = #lines
         for _, f in ipairs(g.forms) do
             lines[#lines + 1] = ("#%-24s %d"):format(f.form, f.count)
+            for i, u in ipairs(used[f.form] or {}) do
+                if i > USAGE_MAX then
+                    lines[#lines + 1] = ("    … %d more"):format(#used[f.form] - USAGE_MAX)
+                    break
+                end
+                lines[#lines + 1] = ("    %s │ %s"):format(note_name(u.note), M.shown_line(u.text))
+                locs[#lines] = { path = u.path, lnum = u.lnum }
+            end
         end
     end
     if #groups == 0 then
@@ -599,24 +659,121 @@ local function tidy_render(buf)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     vim.bo[buf].modified = false
     vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    vim.api.nvim_buf_clear_namespace(buf, ns_loc, 0, -1)
     for i = 1, #TIDY_HELP do
         vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, { line_hl_group = i == 1 and "Title" or "Comment" })
     end
+    for _, h in ipairs(heads) do
+        vim.api.nvim_buf_set_extmark(buf, ns, h - 1, 0, { line_hl_group = "Directory" })
+    end
+    -- Where each usage line points, on a mark that moves with the line when
+    -- lines above it are deleted.
+    where[buf] = {}
+    for row, loc in pairs(locs) do
+        local id = vim.api.nvim_buf_set_extmark(buf, ns_loc, row - 1, 0, {})
+        where[buf][id] = loc
+        local text = lines[row]
+        local bar = text:find("│", 1, true)
+        if bar then
+            vim.api.nvim_buf_set_extmark(buf, ns, row - 1, 0, { end_col = bar - 1, hl_group = "Comment" })
+        end
+        for _, t in ipairs(M.tags_in(text)) do
+            vim.api.nvim_buf_set_extmark(buf, ns, row - 1, t.s - 1, { end_col = t.e, hl_group = "FzfkastenNoteTag" })
+        end
+    end
+end
+
+--- Where the cursor should go when the list is made again: the line it was
+--- on, by its text; else the group it was in; else the first group. A fix made
+--- by hand can take lines, or a whole group, away. Returns a row.
+function M.tidy_place(old, row, new)
+    local here = old[row]
+    local head
+    for i = row, 1, -1 do
+        if (old[i] or ""):match("^## ") then head = old[i]; break end
+    end
+    local first_group
+    for i, l in ipairs(new) do
+        if here and l == here and here ~= "" then return i end
+        if not first_group and l:match("^## ") then first_group = i end
+    end
+    for i, l in ipairs(new) do
+        if head and l == head then return math.min(i + 1, #new) end
+    end
+    return first_group and math.min(first_group + 1, #new) or 1
+end
+
+-- Folds of the tidy buffer, set on this buffer in this window only, so a note
+-- opened here keeps its own. Set again on every return: going to a note and
+-- back puts the window's options back to what the note had.
+local function tidy_folds()
+    pcall(function() require('ufo').detach(vim.api.nvim_get_current_buf()) end)
+    local wo = vim.wo[0][0]
+    wo.foldmethod = "expr"
+    wo.foldexpr = "v:lua.require'fzfkasten.topics'.tidy_fold(v:lnum)"
+    wo.foldtext = "v:lua.require'fzfkasten.topics'.tidy_foldtext()"
+    wo.foldenable = true
+    wo.foldlevel = 0
+    wo.wrap = false
+end
+
+--- A line as the tidy list shows it: addresses shortened, which in a line of
+--- links can be most of it.
+function M.shown_line(text)
+    return (vim.trim(text)
+        :gsub("%]%(%a[%w+.-]*://[^)%s]*%)", "](…)")
+        :gsub("%f[%w]%a[%w+.-]*://[^%s)]+", "…"))
+end
+
+local function tidy_rerender(buf, row)
+    local old = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    row = row or vim.api.nvim_win_get_cursor(0)[1]
+    tidy_render(buf)
+    local new = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local place = M.tidy_place(old, row, new)
+    local win = vim.api.nvim_get_current_win()
+    pcall(vim.api.nvim_win_set_cursor, win, { place, 0 })
+    -- Come back by <C-o>, Vim puts the cursor where the jump list says once
+    -- the buffer is entered, after this; put it right again after that.
+    vim.schedule(function()
+        if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == buf then
+            pcall(vim.api.nvim_win_set_cursor, win, { place, 0 })
+        end
+    end)
+end
+
+-- The note line a usage line of the tidy buffer points at, or nil.
+local function tidy_location(buf, row)
+    local marks = vim.api.nvim_buf_get_extmarks(buf, ns_loc, { row - 1, 0 }, { row - 1, -1 }, {})
+    for _, m in ipairs(marks) do
+        local loc = (where[buf] or {})[m[1]]
+        if loc then return loc end
+    end
+end
+
+local function tidy_jump(buf)
+    local loc = tidy_location(buf, vim.api.nvim_win_get_cursor(0)[1])
+    if not loc then return false end
+    require('fzfkasten.buffer').edit(loc.path)
+    pcall(vim.api.nvim_win_set_cursor, 0, { loc.lnum, 0 })
+    vim.cmd("normal! zv")
+    return true
 end
 
 --- The group the cursor is in, read off the buffer as it stands (so a line
 --- deleted or added by hand counts): `{ target, others = { form } }`.
 function M.tidy_group_at(lines, lnum)
     local function form_of(l) return l and l:match("^#([%w_-]+)") end
+    local function in_group(l) return l and l ~= "" and not l:match("^## ") end
     local target = form_of(lines[lnum])
     if not target then return nil end
     local first, last = lnum, lnum
-    while first > 1 and form_of(lines[first - 1]) do first = first - 1 end
-    while last < #lines and form_of(lines[last + 1]) do last = last + 1 end
+    while first > 1 and in_group(lines[first - 1]) do first = first - 1 end
+    while last < #lines and in_group(lines[last + 1]) do last = last + 1 end
     local others = {}
     for i = first, last do
         local f = form_of(lines[i])
-        if f ~= target then others[#others + 1] = f end
+        if f and f ~= target then others[#others + 1] = f end
     end
     return { target = target, others = others }
 end
@@ -680,10 +837,16 @@ function M.tidy()
         local function map(lhs, fn, desc)
             vim.keymap.set("n", lhs, fn, { buffer = buf, nowait = true, desc = desc })
         end
+        map("gf", function() tidy_jump(buf) end, "Go to the line, to fix it by hand")
         map("<CR>", function()
+            if tidy_jump(buf) then return end
             local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
             local g = M.tidy_group_at(lines, vim.api.nvim_win_get_cursor(0)[1])
-            if not g then return end
+            if not g then
+                vim.notify("[Fzfkasten] <CR> works on a #spelling (rewrite its group to it) or a line under one (go there)",
+                    vim.log.levels.INFO)
+                return
+            end
             if #g.others == 0 then
                 vim.notify("[Fzfkasten] Nothing else in this group to rewrite", vim.log.levels.INFO)
                 return
@@ -710,15 +873,36 @@ function M.tidy()
                 msg = msg .. "; not saved, so left alone: " .. table.concat(skipped, ", ")
             end
             vim.notify(msg, #skipped > 0 and vim.log.levels.WARN or vim.log.levels.INFO)
-            tidy_render(buf)
+            tidy_rerender(buf)
         end, "Rewrite the group to this spelling")
         map("u", function()
             local n = M.undo()
             vim.notify(n and ("[Fzfkasten] Put back " .. n .. " line(s)") or "[Fzfkasten] Nothing to undo",
                 vim.log.levels.INFO)
-            tidy_render(buf)
+            tidy_rerender(buf)
         end, "Undo the last rewrite")
-        map("R", function() tidy_render(buf) end, "List again")
+        map("R", function() tidy_rerender(buf) end, "List again")
+        -- Back from fixing a line by hand: list again, so what was fixed is
+        -- gone from the list. A buffer edited here (dd) is left as it is.
+        vim.api.nvim_create_autocmd("BufEnter", {
+            buffer = buf,
+            callback = function()
+                tidy_folds()
+                if vim.b[buf].fzfkasten_left and not vim.bo[buf].modified then
+                    -- Where the cursor was on leaving: on entering, it is not
+                    -- back there yet.
+                    tidy_rerender(buf, vim.b[buf].fzfkasten_row)
+                end
+                vim.b[buf].fzfkasten_left = false
+            end,
+        })
+        vim.api.nvim_create_autocmd("BufLeave", {
+            buffer = buf,
+            callback = function()
+                vim.b[buf].fzfkasten_left = true
+                vim.b[buf].fzfkasten_row = vim.api.nvim_win_get_cursor(0)[1]
+            end,
+        })
         map("q", function()
             if #vim.api.nvim_list_bufs() > 1 then pcall(vim.cmd, "bprevious") end
             pcall(vim.api.nvim_buf_delete, buf, { force = true })
@@ -727,6 +911,7 @@ function M.tidy()
     vim.api.nvim_set_current_buf(buf)
     vim.bo[buf].filetype = "fzfkasten-tags"
     tidy_render(buf)
+    tidy_folds()
     vim.api.nvim_win_set_cursor(0, { math.min(#TIDY_HELP + 2, vim.api.nvim_buf_line_count(buf)), 0 })
 end
 
