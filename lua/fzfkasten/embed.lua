@@ -629,6 +629,11 @@ schedule = function(delay)
     timer:start(delay or 0, 0, vim.schedule_wrap(M.refresh))
 end
 
+--- Redraw the embeds shortly: for a writer whose change Vim does not report.
+function M.redraw_soon()
+    schedule(50)
+end
+
 -- The listing, made now if it is not there: for a caller that cannot wait,
 -- like `gf`. Still one `rg --files`, not a walk of the tree.
 local function index_now()

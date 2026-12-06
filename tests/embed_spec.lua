@@ -188,6 +188,16 @@ describe("an embed in a note", function()
         assert.are.same({ "# Today", "![[minutes#^t3k9aa]]", "after" }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
     end)
 
+    it("draws an embed put in by a writer Vim does not report, once asked", function()
+        note("minutes.md", MINUTES)
+        vim.cmd("edit " .. note("daily.md", { "# Today" }))
+        -- As the (( picker puts it: no TextChanged reaches the note.
+        vim.api.nvim_buf_set_lines(0, 1, 1, false, { "![[minutes#^fig001]]" })
+        embed.redraw_soon()
+        vim.wait(2000, function() return drawn()[2] ~= nil end, 20)
+        assert.are.same({ "The figure is 120." }, drawn()[2])
+    end)
+
     it("follows the other note when it is rewritten on disk", function()
         local src = note("minutes.md", MINUTES)
         vim.cmd("edit " .. note("daily.md", { "![[minutes#^fig001]]" }))
