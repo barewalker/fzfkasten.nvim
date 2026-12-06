@@ -91,6 +91,12 @@ describe("telling a link from a mention", function()
         assert.are.same({ { 15, 19 } }, refs.mentions("[[Atlas-old]] Atlas", "Atlas"))
     end)
 
+    it("does not take the name in a #tag for a mention, which L would break", function()
+        assert.are.same({}, refs.mentions("08:30 #atlas creep test", "Atlas"))
+        assert.are.same({}, refs.mentions("#Atlas-2026 plan", "Atlas"))
+        assert.are.same({ { 8, 12 } }, refs.mentions("#demo, atlas again", "Atlas"))
+    end)
+
     it("finds a Japanese name wherever it is written", function()
         local s = "今日は会議でした"
         assert.are.same(1, #refs.mentions(s, "会議"))
