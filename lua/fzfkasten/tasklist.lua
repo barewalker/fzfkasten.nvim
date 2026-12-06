@@ -494,6 +494,8 @@ local function open_preview()
 
     if preview.buf == nil or not vim.api.nvim_buf_is_valid(preview.buf) then
         preview.buf = vim.api.nvim_create_buf(false, true)
+        -- A note under another name: coloured as one (tags, due, ids).
+        vim.b[preview.buf].fzfkasten_note = true
         vim.bo[preview.buf].buftype = "nofile"
         vim.bo[preview.buf].swapfile = false
         vim.bo[preview.buf].buflisted = false
