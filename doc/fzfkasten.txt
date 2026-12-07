@@ -57,6 +57,15 @@ reading index once with `ttyskk migemo --build-index` -- without it every
 query re-reads the SKK dictionaries (270ms rather than 20ms).
 `:checkhealth fzfkasten` reports which backend answered and how fast.
 
+WHICH-KEY ICONS
+
+With which-key, every key that runs an fzfkasten command gets an icon in its
+menu, chosen by the command and not by the key: `:FzfKastenFindNotes` shows a
+magnifier under whatever key you gave it. Keys made for one filetype get
+theirs in those buffers. Needs a Nerd Font. `which_key_icons = false` adds
+none; an icon in your own which-key spec for the key wins, and the table is
+`require("fzfkasten.which_key").icons`.
+
 COMMANDS
 
 - FzfKastenDaily: Open today's daily note.
