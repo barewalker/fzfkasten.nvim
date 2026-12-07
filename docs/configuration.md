@@ -6,6 +6,7 @@ Here is the default configuration. You can override any of these settings in the
 {
   home = os.getenv("ZETTELKASTEN_HOME") or vim.fn.expand("~/notes"),
   extension = "md",
+  which_key_icons = true,
   patterns = {
     tag = [[#([%w_-]+)]],
     link = [[%[%[(.-)%]%]],
@@ -256,6 +257,21 @@ note_buffer = {
   end,
 },
 ```
+
+## Icons in which-key
+
+With [which-key](https://github.com/folke/which-key.nvim), every key that runs
+an fzfkasten command gets an icon in its menu, whatever key you gave it: the
+icon follows the command, so a key running `:FzfKastenFindNotes` shows a
+magnifier wherever it sits. The colour says what the command is about —
+notes blue, links cyan, tags purple, attachments grey, days and weeks green,
+tasks orange. Keys made for one filetype only (lazy.nvim's `ft = "markdown"`)
+get theirs in those buffers.
+
+The icons need a Nerd Font. `which_key_icons = false` adds none. To change
+one, give the key an `icon` in your own which-key spec, or edit the table
+`require("fzfkasten.which_key").icons` (keyed by the command name without
+`FzfKasten`) before `setup()`.
 
 ## Image Preview
 

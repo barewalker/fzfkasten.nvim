@@ -6,6 +6,10 @@ M.defaults = {
  home = os.getenv("ZETTELKASTEN_HOME") or vim.fn.expand("~/notes"),
  extension = "md",
  hdate_format = "%B %d, %Y",
+ -- Icons in which-key's menu for the keys that run fzfkasten's commands,
+ -- whatever keys you gave them. Needs which-key and a Nerd Font; does
+ -- nothing without which-key. false adds none.
+ which_key_icons = true,
  new_note_template = nil,
  -- Behaviour of follow_link / goto_link when following [[wikilinks]].
  follow_link = {
@@ -777,6 +781,11 @@ function M.setup(user_opts)
  end
  if (M.options.references or {}).enabled ~= false then
   require('fzfkasten.references').enable()
+ end
+ if M.options.which_key_icons ~= false then
+  require('fzfkasten.which_key').enable()
+ else
+  pcall(vim.api.nvim_del_augroup_by_name, "fzfkasten-which-key")
  end
 end
 
